@@ -12,7 +12,9 @@
     "BrewingStandPotionSlotMixin",
     "FurnaceResultSlotMixin",
     "ItemStackFoodMixin",
-    "LivingEntityDamageMixin"
+    "LivingEntityDamageMixin",
+    "PistonBaseBlockMixin",
+    "PistonStructureResolverMixin"
   ],
   "injectors": {
     "defaultRequire": 1

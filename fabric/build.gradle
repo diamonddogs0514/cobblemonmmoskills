@@ -3,6 +3,15 @@ architectury {
     fabric()
 }
 
+loom {
+    runs {
+        client {
+            // Fixed name (same as NeoForge's dev default) so skill data persists between launches.
+            programArgs "--username", "Dev"
+        }
+    }
+}
+
 configurations {
     common {
         canBeResolved = true
@@ -25,7 +34,7 @@ dependencies {
     modImplementation "dev.architectury:architectury-fabric:${rootProject.architectury_api_version}"
     modImplementation include("eu.pb4:sgui:1.6.1+1.21.1")
     modCompileOnly("com.cobblemon:mod:${rootProject.cobblemon_version}") { transitive = false }
-    modImplementation "com.cobblemon:fabric:${rootProject.cobblemon_version}"
+    modImplementation "com.cobblemon:fabric:${rootProject.cobblemon_runtime_version}"
 
     common(project(path: ':common', configuration: 'namedElements')) { transitive = false }
     shadowBundle project(path: ':common', configuration: 'transformProductionFabric')

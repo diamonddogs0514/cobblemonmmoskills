@@ -16,7 +16,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ItemStack.class)
 public abstract class ItemStackFoodMixin {
-    @Inject(method = "finishUsingItem", at = @At("RETURN"))
+    // HEAD, not RETURN: eating the last item shrinks this stack to empty, which would no longer match the tag.
+    @Inject(method = "finishUsingItem", at = @At("HEAD"))
     private void cobblemonmmoskills$applyFarmersDiet(Level level, LivingEntity entity, CallbackInfoReturnable<ItemStack> cir) {
         if (!(entity instanceof ServerPlayer player)) {
             return;

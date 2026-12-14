@@ -6,7 +6,6 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -20,9 +19,7 @@ public final class ActiveAbilityTracker {
 
     public boolean activate(ServerPlayer player, AbilityType ability, int skillLevel) {
         if (skillLevel < ability.unlockLevel()) {
-            player.sendSystemMessage(Component.literal(
-                ability.displayName() + " unlocks at level " + ability.unlockLevel() + "."
-            ));
+            player.sendSystemMessage(Messages.of("unlocks_at", ability.displayName(), ability.unlockLevel()));
             return false;
         }
 
@@ -35,28 +32,24 @@ public final class ActiveAbilityTracker {
         long cooldownUntil = cooldownUntil(player.getUUID(), ability.skillType());
         if (cooldownUntil > tick) {
             long remainingSeconds = (cooldownUntil - tick + 19L) / 20L;
-            player.sendSystemMessage(Component.literal(
-                ability.skillType().displayName() + " ability cooldown: " + remainingSeconds + "s"
-            ));
+            player.sendSystemMessage(Messages.of("ability.cooldown", Messages.skill(ability.skillType()), remainingSeconds));
             return false;
         }
 
         if (ability.activationMode() == AbilityActivationMode.NEXT_BATTLE) {
             if (state.activeUntilTick > tick) {
-                player.sendSystemMessage(Component.literal(ability.displayName() + " is already prepared."));
+                player.sendSystemMessage(Messages.of("ability.already_prepared", ability.displayName()));
                 return false;
             }
             clearPreparedAbilities(player.getUUID(), ability.skillType());
             state.activeUntilTick = tick + NEXT_BATTLE_READY_SECONDS * 20L;
             state.lastActivationTick = tick;
-            player.sendSystemMessage(Component.literal(
-                ability.displayName() + " prepared. Start a battle within " + NEXT_BATTLE_READY_SECONDS + "s."
-            ));
+            player.sendSystemMessage(Messages.of("ability.prepared", ability.displayName(), NEXT_BATTLE_READY_SECONDS));
             return true;
         }
 
         if (ability.activationMode() == AbilityActivationMode.TIMED && state.activeUntilTick > tick) {
-            player.sendSystemMessage(Component.literal(ability.displayName() + " is already active."));
+            player.sendSystemMessage(Messages.of("ability.already_active", ability.displayName()));
             return false;
         }
 
@@ -68,11 +61,9 @@ public final class ActiveAbilityTracker {
         startCooldown(player.getUUID(), ability, tick);
 
         if (ability.activationMode() == AbilityActivationMode.INSTANT) {
-            player.sendSystemMessage(Component.literal(ability.displayName() + " activated."));
+            player.sendSystemMessage(Messages.of("ability.activated", ability.displayName()));
         } else {
-            player.sendSystemMessage(Component.literal(
-                ability.displayName() + " activated for " + durationSeconds + "s."
-            ));
+            player.sendSystemMessage(Messages.of("ability.activated_for", ability.displayName(), durationSeconds));
         }
         return true;
     }
@@ -96,14 +87,12 @@ public final class ActiveAbilityTracker {
 
     public boolean selectAbility(ServerPlayer player, AbilityType ability, int skillLevel) {
         if (skillLevel < ability.unlockLevel()) {
-            player.sendSystemMessage(Component.literal(
-                ability.displayName() + " unlocks at level " + ability.unlockLevel() + "."
-            ));
+            player.sendSystemMessage(Messages.of("unlocks_at", ability.displayName(), ability.unlockLevel()));
             return false;
         }
 
         selectedFor(player.getUUID()).put(ability.skillType(), ability);
-        player.sendSystemMessage(Component.literal(ability.displayName() + " selected."));
+        player.sendSystemMessage(Messages.of("ability.selected", ability.displayName()));
         return true;
     }
 
@@ -164,7 +153,7 @@ public final class ActiveAbilityTracker {
             battleAbilityByPlayer.remove(player.getUUID());
         } else {
             battleAbilityByPlayer.put(player.getUUID(), prepared);
-            player.sendSystemMessage(Component.literal(prepared.displayName() + " applied to this battle."));
+            player.sendSystemMessage(Messages.of("ability.applied_to_battle", prepared.displayName()));
         }
         return prepared;
     }

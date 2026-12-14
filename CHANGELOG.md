@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.1
+
+### Fixed
+- Fixed Smelting XP and Second Smelt not being awarded when shift-clicking results out of a furnace, blast furnace or smoker (#1).
+- Fixed player-planted crops (wheat, carrots, nether wart, ...) giving no Herbalism XP, Double Drops or Green Thumb replant when harvested by breaking.
+- Fixed player-placed block markers being bypassed by moving the block with a piston.
+- Fixed Tree Feller ignoring land-claim / protection mods; felled logs now go through the normal player block-break path and its events.
+- Fixed Tree Feller continuing to fell logs after the axe broke.
+- Fixed Farmer's Diet not applying when eating the last item of a stack.
+- Fixed the player-placed marker cleanup force-loading unloaded chunks every 10 seconds.
+
+### Changed
+- Gameplay chat and action-bar messages (XP progress, ability activation, cooldowns, Black Flash, Roll, etc.) are now translatable, with Japanese translations.
+- Tree Feller tool durability now comes from vanilla block breaking, so Unbreaking applies.
+
 ## 2.0.0
 
 ### Changed

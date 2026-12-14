@@ -58,6 +58,22 @@ subprojects {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
+
+    // Pin Kotlin to Java 21 so the build does not depend on the JDK running Gradle.
+    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+        }
+    }
+
+    // Minecraft 1.21.1 and its mixin stack cannot run on newer JDKs, so run tasks always use Java 21.
+    tasks.withType(JavaExec).configureEach {
+        javaLauncher = javaToolchains.launcherFor {
+            languageVersion = JavaLanguageVersion.of(21)
+        }
+        // Without this the JVM takes a quarter of physical RAM.
+        maxHeapSize = '4G'
+    }
 }
 
 tasks.register('collectReleaseJars', Copy) {

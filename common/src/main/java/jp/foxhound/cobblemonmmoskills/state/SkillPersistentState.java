@@ -1,7 +1,9 @@
 package jp.foxhound.cobblemonmmoskills.state;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map.Entry;
 import java.util.Map;
 import java.util.UUID;
@@ -9,6 +11,7 @@ import java.util.Set;
 import jp.foxhound.cobblemonmmoskills.Cobblemonmmoskills;
 import jp.foxhound.cobblemonmmoskills.skill.PlayerSkillProfile;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -71,6 +74,22 @@ public final class SkillPersistentState extends SavedData {
             setDirty();
         }
         return removed;
+    }
+
+    /** Moves markers of pushed/pulled blocks one step in the push direction. */
+    public void movePlayerPlaced(ServerLevel level, List<BlockPos> movedFrom, Direction direction) {
+        List<BlockPos> marked = new ArrayList<>();
+        for (BlockPos pos : movedFrom) {
+            if (playerPlacedBlocks.remove(blockKey(level, pos))) {
+                marked.add(pos);
+            }
+        }
+        for (BlockPos pos : marked) {
+            playerPlacedBlocks.add(blockKey(level, pos.relative(direction)));
+        }
+        if (!marked.isEmpty()) {
+            setDirty();
+        }
     }
 
     public boolean isPlayerPlaced(ServerLevel level, BlockPos pos) {

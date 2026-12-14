@@ -45,7 +45,6 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobCategory;
@@ -101,7 +100,7 @@ public final class SkillManager {
 
         ItemStack tool = player.getMainHandItem();
         boolean playerPlaced = consumePlayerPlaced(serverWorld, pos);
-        if (playerPlaced && isTrackedSkillBlock(state)) {
+        if (playerPlaced && isPlacementTrackedBlock(state)) {
             return;
         }
 
@@ -131,9 +130,16 @@ public final class SkillManager {
             return;
         }
 
-        if (isTrackedSkillBlock(state)) {
+        if (isPlacementTrackedBlock(state)) {
             SkillPersistentState.get(player.getServer()).markPlayerPlaced(serverWorld, pos);
         }
+    }
+
+    public void onPistonBlocksMoved(Level world, List<BlockPos> movedFrom, Direction direction) {
+        if (!(world instanceof ServerLevel serverWorld) || movedFrom.isEmpty()) {
+            return;
+        }
+        SkillPersistentState.get(serverWorld.getServer()).movePlayerPlaced(serverWorld, movedFrom, direction);
     }
 
     public InteractionResult onAttackBlock(Player playerEntity, Level world, InteractionHand hand, BlockPos pos, Direction direction) {
@@ -428,7 +434,10 @@ public final class SkillManager {
             attempted++;
             BlockEntity targetBlockEntity = world.getBlockEntity(current);
             ignoreNextBreak(world, current);
-            if (!world.destroyBlock(current, true, player)) {
+            // Break through the player's game mode so Fabric/NeoForge break events fire and
+            // claim/protection mods can veto it. It also applies tool damage and normal drops.
+            // Our own break listener skips this position via ignoreNextBreak.
+            if (!player.gameMode.destroyBlock(current)) {
                 unignoreBreak(world, current);
                 continue;
             }
@@ -442,8 +451,10 @@ public final class SkillManager {
                 dropBonusCopies(world, player, current, targetState, targetBlockEntity, player.getMainHandItem(), 1);
             }
 
-            damageTool(player, player.getMainHandItem(), 1);
             processed++;
+            if (!isAxe(player.getMainHandItem())) {
+                break;
+            }
             queueConnectedWoodNeighbors(world, current, visited, queue);
         }
     }
@@ -479,7 +490,7 @@ public final class SkillManager {
         }
 
         awardSkillXp(player, SkillType.ACROBATICS, Math.max(40.0, amount * 100.0));
-        player.sendSystemMessage(Component.literal("Acrobatics roll negated the fall."));
+        player.sendSystemMessage(Messages.of("acrobatics.roll"));
         return false;
     }
 
@@ -661,22 +672,20 @@ public final class SkillManager {
         playerProfile.clearSelectedAbility(skillType);
         activeAbilities.clearSelectedAbility(player.getUUID(), skillType);
         save(player, playerProfile);
-        player.sendSystemMessage(Component.literal(skillType.displayName() + " active ability unequipped."));
+        player.sendSystemMessage(Messages.of("ability.unequipped", Messages.skill(skillType)));
     }
 
     public boolean selectPassiveAbility(ServerPlayer player, PassiveType passive) {
         PlayerSkillProfile playerProfile = profile(player);
         int level = playerProfile.getProgress(passive.skillType()).level();
         if (!passive.isUnlocked(level)) {
-            player.sendSystemMessage(Component.literal(
-                passive.displayName() + " unlocks at level " + passive.unlockLevel() + "."
-            ));
+            player.sendSystemMessage(Messages.of("unlocks_at", passive.displayName(), passive.unlockLevel()));
             return false;
         }
 
         playerProfile.setSelectedPassive(passive);
         save(player, playerProfile);
-        player.sendSystemMessage(Component.literal(passive.displayName() + " equipped."));
+        player.sendSystemMessage(Messages.of("passive.equipped", passive.displayName()));
         return true;
     }
 
@@ -684,7 +693,7 @@ public final class SkillManager {
         PlayerSkillProfile playerProfile = profile(player);
         playerProfile.clearSelectedPassive(skillType);
         save(player, playerProfile);
-        player.sendSystemMessage(Component.literal(skillType.displayName() + " passive unequipped."));
+        player.sendSystemMessage(Messages.of("passive.unequipped", Messages.skill(skillType)));
     }
 
     public boolean activateSelectedAbility(ServerPlayer player, SkillType skillType) {
@@ -750,7 +759,7 @@ public final class SkillManager {
             }
         }
 
-        player.sendSystemMessage(Component.literal("Growth Pulse matured " + grown + " crop(s)."));
+        player.sendSystemMessage(Messages.of("growth_pulse", grown));
     }
 
     public int awardSkillXp(ServerPlayer player, SkillType skillType, double xp) {
@@ -769,9 +778,7 @@ public final class SkillManager {
         if (levelsGained > 0) {
             playLevelUpSound(player, levelsGained);
             showLevelUpTitle(player, skillType, progress.level());
-            player.sendSystemMessage(Component.literal(
-                skillType.displayName() + " reached level " + progress.level()
-            ));
+            player.sendSystemMessage(Messages.of("level_up.chat", Messages.skill(skillType), progress.level()));
         }
 
         return progress.level();
@@ -807,15 +814,18 @@ public final class SkillManager {
 
     private void sendXpProgress(ServerPlayer player, SkillType skillType, double awardedXp, SkillProgress progress) {
         int nextLevelXp = SkillProgress.xpRequiredForNextLevel(progress.level());
-        String message = String.format(
-            "%s +%.0f XP | %s",
-            skillType.displayName(),
-            awardedXp,
-            nextLevelXp <= 0
-                ? "Lv." + progress.level() + " | MAX"
-                : String.format("Lv.%d | %.0f/%d", progress.level(), progress.xpIntoLevel(), nextLevelXp)
-        );
-        player.displayClientMessage(Component.literal(message), true);
+        String gained = String.format("%.0f", awardedXp);
+        Component message = nextLevelXp <= 0
+            ? Messages.of("xp_progress.max", Messages.skill(skillType), gained, progress.level())
+            : Messages.of(
+                "xp_progress",
+                Messages.skill(skillType),
+                gained,
+                progress.level(),
+                String.format("%.0f", progress.xpIntoLevel()),
+                nextLevelXp
+            );
+        player.displayClientMessage(message, true);
     }
 
     private void playLevelUpSound(ServerPlayer player, int levelsGained) {
@@ -846,12 +856,6 @@ public final class SkillManager {
         }
     }
 
-    private void damageTool(ServerPlayer player, ItemStack tool, int amount) {
-        if (!tool.isDamageableItem()) {
-            return;
-        }
-        tool.hurtAndBreak(amount, player, EquipmentSlot.MAINHAND);
-    }
 
     private boolean chancePercent(double percent) {
         return Math.random() * 100.0 < Math.min(100.0, Math.max(0.0, percent));
@@ -921,6 +925,19 @@ public final class SkillManager {
             || SkillTables.woodcuttingSkillXp(block) > 0
             || SkillTables.excavationSkillXp(block) > 0
             || SkillTables.herbalismSkillXp(block) > 0;
+    }
+
+    /**
+     * Blocks whose player placement must not grant XP when broken. Replantable crops
+     * (wheat, carrots, nether wart, ...) are excluded: they are always planted immature
+     * and only yield Herbalism XP once grown, so marking them would block XP for every
+     * player-planted farm.
+     */
+    private boolean isPlacementTrackedBlock(BlockState state) {
+        if (SkillTables.herbalismSkillXp(state.getBlock()) > 0 && canAutoReplant(state)) {
+            return false;
+        }
+        return isTrackedSkillBlock(state);
     }
 
     private boolean shouldApplyMiningBonusDrop(ServerPlayer player, BlockState state, ItemStack tool) {
@@ -1045,7 +1062,7 @@ public final class SkillManager {
 
             world.playSound(null, target.blockPosition(), SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 0.9F, 0.65F);
         }
-        player.sendSystemMessage(Component.literal("Black Flash!"));
+        player.sendSystemMessage(Messages.of("black_flash"));
     }
 
     private void handleArcheryHit(ServerPlayer player, LivingEntity target, float damageTaken, Entity projectile) {
@@ -1079,7 +1096,7 @@ public final class SkillManager {
             SkillTables.FishingTreasure treasure = randomFishingTreasure(player.serverLevel());
             if (treasure != null) {
                 Block.popResource(player.serverLevel(), player.blockPosition(), new ItemStack(treasure.item(), treasure.amount()));
-                player.sendSystemMessage(Component.literal("Fishing found bonus loot: " + treasure.item().getDescription().getString()));
+                player.sendSystemMessage(Messages.of("fishing.treasure", treasure.item().getDescription()));
             }
         }
     }
@@ -1376,7 +1393,18 @@ public final class SkillManager {
                 continue;
             }
 
-            if (!isTrackedSkillBlock(level.getBlockState(pos))) {
+            // getBlockState would synchronously load unloaded chunks; only check loaded ones.
+            if (!level.isLoaded(pos)) {
+                continue;
+            }
+
+            BlockState markedState = level.getBlockState(pos);
+            // A block still being moved by a piston sits here as moving_piston for a few ticks.
+            if (markedState.is(Blocks.MOVING_PISTON)) {
+                continue;
+            }
+
+            if (!isPlacementTrackedBlock(markedState)) {
                 staleKeys.add(blockKey);
             }
         }

@@ -6,12 +6,12 @@ import com.cobblemon.mod.common.api.events.pokemon.CollectEggEvent
 import com.cobblemon.mod.common.api.events.pokemon.HatchEggEvent
 import com.cobblemon.mod.common.api.pokemon.stats.Stats
 import com.cobblemon.mod.common.pokemon.IVs
+import jp.foxhound.cobblemonmmoskills.skill.Messages
 import jp.foxhound.cobblemonmmoskills.skill.SkillManager
 import jp.foxhound.cobblemonmmoskills.skill.PassiveType
 import jp.foxhound.cobblemonmmoskills.skill.SkillTables
 import jp.foxhound.cobblemonmmoskills.skill.SkillType
 import java.util.UUID
-import net.minecraft.network.chat.Component
 
 object CobblemonBreedingEvents {
     private const val HATCH_POST_GUARD_TICKS = 20L * 60L
@@ -62,9 +62,9 @@ object CobblemonBreedingEvents {
         val candidates = Stats.PERMANENT.filter { stat -> (event.pokemon.ivs[stat] ?: 0) < IVs.MAX_VALUE }
         val selected = candidates.randomOrNull() ?: return
         event.pokemon.setIV(selected, IVs.MAX_VALUE)
-        event.player.sendSystemMessage(Component.literal(
-            "Perfect Potential raised ${selected.showdownId.uppercase()} IV to ${IVs.MAX_VALUE}."
-        ))
+        event.player.sendSystemMessage(
+            Messages.of("breeding.perfect_potential", selected.showdownId.uppercase(), IVs.MAX_VALUE)
+        )
     }
 
     private fun applyHatchFriendshipBonus(manager: SkillManager, event: HatchEggEvent.Post) {
