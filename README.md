@@ -1,33 +1,66 @@
 # Cobblemon MMO Skills
 
-Cobblemon MMO Skills adds mcMMO-style skill progression to Minecraft Fabric servers with Cobblemon integration.
+Cobblemon MMO Skills adds mcMMO-style skill progression to Minecraft with Cobblemon integration. It runs on both Fabric and NeoForge.
 
 ## Features
 
-- Gathering, combat, and utility skill progression
-- Cobblemon capture, breeding, and training progression
-- In-game skill stats GUI
-- Skill leaderboards
-- Persistent player skill data
+- 16 skills:
+  - Gathering: Mining, Woodcutting, Excavation, Herbalism and Fishing.
+  - Combat: Swords, Axes, Unarmed and Archery.
+  - Utility: Acrobatics, Alchemy, Repair and Smelting.
+  - Cobblemon: Training, Capture and Breeding.
+- Active abilities such as Super Breaker, Tree Feller, Green Terra and Black Flash.
+- Passive perks, unlocked by skill level, that you can turn on and off.
+- Cobblemon integration:
+  - Capture XP and capture bonuses.
+  - Breeding XP and egg perks.
+  - Battle training XP and battle abilities.
+- An in-game skill GUI and skill leaderboards.
+- Player skill data that is saved with the world.
+- English and Japanese translations.
 
 ## Requirements
 
-- Minecraft 1.21.1
-- Fabric Loader 0.17.2 or later
-- Fabric API
-- Fabric Language Kotlin
-- Architectury API
-- Cobblemon 1.8.1 for Minecraft 1.21.1
+The mod must be installed on both the server and the client.
+
+| | Fabric | NeoForge |
+|---|---|---|
+| Minecraft | 1.21.1 | 1.21.1 |
+| Loader | Fabric Loader 0.17.2+ | NeoForge 21.1+ |
+| Cobblemon | 1.8.1 – 1.8.x | 1.8.1 – 1.8.x |
+| Other | Fabric API, Fabric Language Kotlin | Kotlin for Forge |
+
+The mods in the "Other" row are already required by Cobblemon.
+
+## Commands
+
+| Command | Description |
+|---|---|
+| `/skills` or `/mmoskills` | Open the skill GUI |
+| `/skills select <ability>` | Choose the active ability for a skill |
+| `/skills activate <skill>` | Activate the selected ability |
+| `/mmoskills stats` | Show all your skill levels in chat |
+| `/mmoskills stats leaderboard` | Open the skill leaderboards |
+| `/mining`, `/herbalism`, `/training`, ... | Show one skill's stats |
+| `/mmoskills reset self` | Reset your own skills |
+| `/mmoskills admin ...` | Admin commands such as `addxp` and `setlevel` (permission level 2) |
 
 ## Building
 
-Use the Gradle wrapper:
+The project uses Architectury Loom and needs JDK 21 or newer to build. Build tasks always compile to Java 21, and dev run tasks always launch on Java 21.
 
 ```powershell
 .\gradlew.bat build
 ```
 
-The built mod jar will be generated under `build/libs/`.
+The jars are written to:
+
+- `fabric/build/libs/cobblemonmmoskills-fabric-<version>.jar`
+- `neoforge/build/libs/cobblemonmmoskills-neoforge-<version>.jar`
+
+`.\gradlew.bat collectReleaseJars` copies both jars into `release/`.
+
+To test in a development client, run `:fabric:runClient` or `:neoforge:runClient`. These clients use Cobblemon `cobblemon_runtime_version` from `gradle.properties`.
 
 ## License
 
