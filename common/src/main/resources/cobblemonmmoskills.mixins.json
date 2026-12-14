@@ -5,8 +5,14 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "AnvilMenuMixin",
+    "BlockItemPlaceMixin",
+    "BrewingStandBlockMixin",
+    "BrewingStandBlockEntityMixin",
+    "BrewingStandMenuQuickMoveMixin",
     "BrewingStandPotionSlotMixin",
-    "FurnaceResultSlotMixin"
+    "FurnaceResultSlotMixin",
+    "ItemStackFoodMixin",
+    "LivingEntityDamageMixin"
   ],
   "injectors": {
     "defaultRequire": 1

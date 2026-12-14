@@ -4,10 +4,13 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import java.util.ArrayList;
+import java.util.List;
 import jp.foxhound.cobblemonmmoskills.gui.SkillGuiBridge;
 import jp.foxhound.cobblemonmmoskills.state.SkillPersistentState;
 import jp.foxhound.cobblemonmmoskills.skill.AbilityType;
 import jp.foxhound.cobblemonmmoskills.skill.ActiveAbilityTracker;
+import jp.foxhound.cobblemonmmoskills.skill.PassiveType;
 import jp.foxhound.cobblemonmmoskills.skill.PlayerSkillProfile;
 import jp.foxhound.cobblemonmmoskills.skill.SkillManager;
 import jp.foxhound.cobblemonmmoskills.skill.SkillProgress;
@@ -16,10 +19,15 @@ import jp.foxhound.cobblemonmmoskills.skill.SkillType;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
 public final class SkillCommand {
+    private static final List<String> SKILL_SUGGESTIONS = skillSuggestions(false);
+    private static final List<String> SKILL_OR_ALL_SUGGESTIONS = skillSuggestions(true);
+    private static final List<String> ABILITY_SUGGESTIONS = abilitySuggestions();
+
     private SkillCommand() {
     }
 
@@ -27,6 +35,20 @@ public final class SkillCommand {
         dispatcher.register(Commands.literal("mmoskills")
             .requires(source -> source.getPlayer() != null)
             .executes(context -> openGui(context.getSource().getPlayerOrException()))
+            .then(Commands.literal("activate")
+                .then(Commands.argument("skill", StringArgumentType.word())
+                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(SKILL_SUGGESTIONS, builder))
+                    .executes(context -> activateSelected(
+                        context.getSource().getPlayerOrException(),
+                        StringArgumentType.getString(context, "skill")
+                    ))))
+            .then(Commands.literal("select")
+                .then(Commands.argument("ability", StringArgumentType.word())
+                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(ABILITY_SUGGESTIONS, builder))
+                    .executes(context -> selectAbility(
+                        context.getSource().getPlayerOrException(),
+                        StringArgumentType.getString(context, "ability")
+                    ))))
             .then(Commands.literal("reset")
                 .then(Commands.literal("self")
                     .executes(context -> resetSelf(context.getSource().getPlayerOrException())))
@@ -38,6 +60,7 @@ public final class SkillCommand {
                 .then(Commands.literal("addxp")
                     .then(Commands.argument("target", EntityArgument.player())
                         .then(Commands.argument("skill", StringArgumentType.word())
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(SKILL_SUGGESTIONS, builder))
                             .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0.0))
                                 .executes(context -> adminAddXp(
                                     context.getSource(),
@@ -48,6 +71,7 @@ public final class SkillCommand {
                 .then(Commands.literal("setlevel")
                     .then(Commands.argument("target", EntityArgument.player())
                         .then(Commands.argument("skill", StringArgumentType.word())
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(SKILL_OR_ALL_SUGGESTIONS, builder))
                             .then(Commands.argument("level", IntegerArgumentType.integer(0, SkillProgress.MAX_LEVEL))
                                 .executes(context -> adminSetLevel(
                                     context.getSource(),
@@ -61,6 +85,10 @@ public final class SkillCommand {
                             context.getSource(),
                             EntityArgument.getPlayer(context, "target")
                         )))))
+            .then(Commands.literal("debug")
+                .requires(source -> source.getPlayer() != null && source.hasPermission(2))
+                .then(Commands.literal("blackflash")
+                    .executes(context -> debugBlackFlash(context.getSource().getPlayerOrException()))))
             .then(Commands.literal("stats")
                 .executes(context -> showAll(context.getSource().getPlayerOrException()))
                 .then(Commands.literal("gui")
@@ -132,9 +160,6 @@ public final class SkillCommand {
         dispatcher.register(Commands.literal("alchemy")
             .requires(source -> source.getPlayer() != null)
             .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.ALCHEMY)));
-        dispatcher.register(Commands.literal("repair")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.REPAIR)));
         dispatcher.register(Commands.literal("smelting")
             .requires(source -> source.getPlayer() != null)
             .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.SMELTING)));
@@ -147,6 +172,65 @@ public final class SkillCommand {
         dispatcher.register(Commands.literal("breeding")
             .requires(source -> source.getPlayer() != null)
             .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.BREEDING)));
+        dispatcher.register(Commands.literal("skills")
+            .requires(source -> source.getPlayer() != null)
+            .executes(context -> openGui(context.getSource().getPlayerOrException()))
+            .then(Commands.literal("activate")
+                .then(Commands.argument("skill", StringArgumentType.word())
+                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(SKILL_SUGGESTIONS, builder))
+                    .executes(context -> activateSelected(
+                        context.getSource().getPlayerOrException(),
+                        StringArgumentType.getString(context, "skill")
+                    ))))
+            .then(Commands.literal("select")
+                .then(Commands.argument("ability", StringArgumentType.word())
+                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(ABILITY_SUGGESTIONS, builder))
+                    .executes(context -> selectAbility(
+                        context.getSource().getPlayerOrException(),
+                        StringArgumentType.getString(context, "ability")
+                    ))))
+            .then(Commands.literal("debug")
+                .requires(source -> source.getPlayer() != null && source.hasPermission(2))
+                .then(Commands.literal("blackflash")
+                    .executes(context -> debugBlackFlash(context.getSource().getPlayerOrException())))));
+    }
+
+    private static int activateSelected(ServerPlayer player, String skillName) {
+        SkillType skillType;
+        try {
+            skillType = SkillType.valueOf(skillName.toUpperCase());
+        } catch (IllegalArgumentException exception) {
+            player.sendSystemMessage(Component.literal("Unknown skill: " + skillName));
+            return 0;
+        }
+
+        return SkillManager.getInstance().activateSelectedAbility(player, skillType) ? 1 : 0;
+    }
+
+    private static int selectAbility(ServerPlayer player, String abilityName) {
+        String normalized = abilityName.toUpperCase().replace('-', '_');
+        try {
+            AbilityType ability = AbilityType.valueOf(normalized);
+            return SkillManager.getInstance().selectActiveAbility(player, ability) ? 1 : 0;
+        } catch (IllegalArgumentException exception) {
+            player.sendSystemMessage(Component.literal("Unknown ability: " + abilityName));
+            return 0;
+        }
+    }
+
+    private static int debugBlackFlash(ServerPlayer player) {
+        SkillManager manager = SkillManager.getInstance();
+        int level = Math.max(
+            AbilityType.BLACK_FLASH.unlockLevel(),
+            manager.getProfile(player).getProgress(SkillType.UNARMED).level()
+        );
+        manager.getActiveAbilities().forceActivate(player, AbilityType.BLACK_FLASH, level);
+        player.sendSystemMessage(Component.literal(
+            "[Debug] Black Flash primed. Empty your main hand and hit an entity within "
+                + AbilityType.BLACK_FLASH.durationSeconds(level)
+                + "s."
+        ));
+        return 1;
     }
 
     private static int showAll(ServerPlayer player) {
@@ -203,6 +287,19 @@ public final class SkillCommand {
     }
 
     private static int adminSetLevel(CommandSourceStack source, ServerPlayer target, String skillName, int level) {
+        if ("all".equalsIgnoreCase(skillName)) {
+            PlayerSkillProfile profile = SkillManager.getInstance().getProfile(target);
+            for (SkillType skillType : SkillType.values()) {
+                profile.getProgress(skillType).setLevel(level);
+            }
+            SkillPersistentState.get(source.getServer()).put(target.getUUID(), profile);
+            source.sendSuccess(() -> Component.literal(
+                "Set all skills for " + target.getGameProfile().getName() + " to level " + level + "."
+            ), true);
+            target.sendSystemMessage(Component.literal("All skills were set to level " + level + " by an operator."));
+            return 1;
+        }
+
         SkillType skillType = parseSkill(source, skillName);
         if (skillType == null) {
             return 0;
@@ -252,7 +349,7 @@ public final class SkillCommand {
         if (activeLine != null) {
             player.sendSystemMessage(Component.literal(activeLine));
         }
-        player.sendSystemMessage(Component.literal(passiveAbilityLine(skillType, progress.level())));
+        player.sendSystemMessage(Component.literal(passiveAbilityLine(player, skillType, progress.level())));
         return 1;
     }
 
@@ -273,7 +370,7 @@ public final class SkillCommand {
     }
 
     private static String activeAbilityLine(ServerPlayer player, SkillType skillType, int skillLevel, ActiveAbilityTracker tracker) {
-        AbilityType ability = activeAbility(skillType);
+        AbilityType ability = SkillManager.getInstance().getSelectedAbility(player, skillType);
         if (ability == null) {
             return null;
         }
@@ -291,85 +388,129 @@ public final class SkillCommand {
             status = "locked until Lv." + ability.unlockLevel();
         }
 
-        return String.format(
-            "Active: %s | duration %ds | cooldown %ds | %s",
-            ability.displayName(),
-            ability.durationSeconds(skillLevel),
-            ability.cooldownSeconds(),
-            status
-        );
+        String mode = switch (ability.activationMode()) {
+            case TIMED -> "duration " + ability.durationSeconds(skillLevel) + "s";
+            case INSTANT -> "instant";
+            case NEXT_BATTLE -> "next battle (60s preparation)";
+        };
+        return String.format("Active: %s | %s | cooldown %ds | %s", ability.displayName(), mode, ability.cooldownSeconds(), status);
     }
 
-    private static String passiveAbilityLine(SkillType skillType, int skillLevel) {
-        return switch (skillType) {
-            case MINING -> String.format(
+    private static String passiveAbilityLine(ServerPlayer player, SkillType skillType, int skillLevel) {
+        PassiveType passive = SkillManager.getInstance().getSelectedPassive(player, skillType);
+        if (passive == null) {
+            return "Passive: none equipped";
+        }
+
+        return switch (passive) {
+            case MINING_DOUBLE_DROPS -> String.format(
                 "Passive: Double Drops | chance %.1f%% | Super Breaker active = triple drops",
                 scaledChance(skillLevel, 1000, 100.0)
             );
-            case WOODCUTTING -> String.format(
+            case HARVEST_LUMBER -> String.format(
                 "Passive: Harvest Lumber | chance %.1f%%",
                 scaledChance(skillLevel, 1000, 100.0)
             );
-            case EXCAVATION -> String.format(
+            case ARCHAEOLOGY -> String.format(
                 "Passive: Archaeology | orb chance %.1f%% | orb reward %d",
                 SkillTables.archaeologyRank(skillLevel) * 2.0,
                 SkillTables.archaeologyRank(skillLevel)
             );
-            case ACROBATICS -> String.format(
+            case ROLL -> String.format(
                 "Passive: Roll | negate fall chance %.1f%%",
                 SkillTables.acrobaticsRollChance(skillLevel)
             );
-            case FISHING -> String.format(
+            case TREASURE_HUNTER -> String.format(
                 "Passive: Treasure Hunter | bonus catch chance %.1f%%",
                 SkillTables.fishingTreasureHunterChance(skillLevel)
             );
-            case SWORDS -> String.format(
+            case BLEED -> String.format(
                 "Passive: Bleed | chance %.1f%% | duration %ds",
                 SkillTables.swordsBleedChance(skillLevel),
                 SkillTables.swordsBleedSeconds(skillLevel)
             );
-            case AXES -> String.format(
+            case ARMOR_IMPACT -> String.format(
                 "Passive: Armor Impact | chance %.1f%% | duration %ds",
                 SkillTables.axesArmorImpactChance(skillLevel),
                 SkillTables.axesArmorImpactSeconds(skillLevel)
             );
-            case UNARMED -> String.format(
+            case IRON_ARM -> String.format(
                 "Passive: Iron Arm Style | chance %.1f%%",
                 SkillTables.unarmedIronArmChance(skillLevel)
             );
-            case ARCHERY -> String.format(
+            case HEAVY_HANDS -> String.format(
+                "Passive: Heavy Hands | +%.1f unarmed damage",
+                SkillTables.unarmedBaseDamageBonus(skillLevel)
+            );
+            case FLASH_INSIGHT -> String.format(
+                "Passive: Flash Insight | Black Flash chance %.1f%%",
+                SkillTables.unarmedBlackFlashChance(skillLevel)
+            );
+            case DAZE -> String.format(
                 "Passive: Daze | chance %.1f%% | duration %ds",
                 SkillTables.archeryDazeChance(skillLevel),
                 SkillTables.archeryDazeSeconds(skillLevel)
             );
-            case HERBALISM -> String.format(
-                "Passive: Green Thumb | auto-replant chance %.1f%%",
+            case GREEN_THUMB -> String.format(
+                "Passive: Green Thumb | replant chance %.1f%%",
                 SkillTables.herbalismGreenThumbChance(skillLevel)
             );
-            case ALCHEMY -> String.format(
+            case DOUBLE_DROPS -> String.format(
+                "Passive: Double Drops | crop bonus chance %.1f%%",
+                SkillTables.herbalismDoubleDropsChance(skillLevel)
+            );
+            case FARMERS_DIET -> String.format(
+                "Passive: Farmer's Diet | +%d nutrition",
+                SkillTables.herbalismFarmersDietBonusNutrition(skillLevel)
+            );
+            case ALCHEMISTS_BOUNTY -> String.format(
                 "Passive: Alchemist's Bounty | bonus potion chance %.1f%%",
                 SkillTables.alchemyPotionBountyChance(skillLevel)
             );
-            case REPAIR -> String.format(
+            case REPAIR_MASTERY -> String.format(
                 "Passive: Repair Mastery | refund chance %.1f%% | refund up to %d level(s)",
                 SkillTables.repairMasteryChance(skillLevel),
                 SkillTables.repairMasteryRefundLevels(skillLevel, 3)
             );
-            case SMELTING -> String.format(
+            case SECOND_SMELT -> String.format(
                 "Passive: Second Smelt | bonus output chance %.1f%%",
                 SkillTables.smeltingSecondSmeltChance(skillLevel)
             );
-            case TRAINING -> String.format(
-                "Passive: Battle Experience Boost | +%.1f%% battle exp",
+            case MENTOR -> String.format(
+                "Passive: Mentor | +%.1f%% battle experience",
                 SkillTables.trainingBattleExperienceBonusPercent(skillLevel)
             );
-            case CAPTURE -> String.format(
-                "Passive: Catch Rate Boost | +%.1f%% catch rate",
+            case BATTLE_BOND -> String.format(
+                "Passive: Battle Bond | +%d friendship",
+                SkillTables.trainingBattleBondFriendshipBonus(skillLevel)
+            );
+            case SECOND_WIND -> String.format(
+                "Passive: Second Wind | chance %.1f%%",
+                SkillTables.trainingSecondWindChance(skillLevel)
+            );
+            case STEADY_HAND -> String.format(
+                "Passive: Steady Hand | +%.1f%% catch rate",
                 SkillTables.captureCatchRateBonusPercent(skillLevel)
             );
-            case BREEDING -> String.format(
-                "Passive: Hatch Friendship Boost | +%d friendship on hatch",
+            case BALL_SALVAGE -> String.format(
+                "Passive: Ball Salvage | chance %.1f%%",
+                SkillTables.captureBallSalvageChance(skillLevel)
+            );
+            case CRITICAL_EYE -> String.format(
+                "Passive: Critical Eye | chance %.1f%%",
+                SkillTables.captureCriticalEyeChance(skillLevel)
+            );
+            case WARM_NEST -> String.format(
+                "Passive: Warm Nest | +%d friendship",
+                SkillTables.breedingWarmNestFriendshipBonus(skillLevel)
+            );
+            case NURTURING -> String.format(
+                "Passive: Nurturing | +%d friendship",
                 SkillTables.breedingEggFriendshipBonus(skillLevel)
+            );
+            case PERFECT_POTENTIAL -> String.format(
+                "Passive: Perfect Potential | chance %.3f%%",
+                SkillTables.breedingPerfectPotentialChance(skillLevel)
             );
         };
     }
@@ -389,7 +530,7 @@ public final class SkillCommand {
             case ALCHEMY -> "brewing and collecting finished potions";
             case REPAIR -> "repairing damaged tools and gear at an anvil";
             case SMELTING -> "taking finished smelted output from furnaces";
-            case TRAINING -> "pokemon battle exp and level ups";
+            case TRAINING -> "winning Cobblemon battles";
             case CAPTURE -> "successful pokemon captures";
             case BREEDING -> "egg collection and egg hatching";
         };
@@ -418,5 +559,24 @@ public final class SkillCommand {
 
     private static double scaledChance(int level, int maxBonusLevel, double chanceMax) {
         return Math.min(chanceMax, (level / (double) maxBonusLevel) * chanceMax);
+    }
+
+    private static List<String> skillSuggestions(boolean includeAll) {
+        List<String> suggestions = new ArrayList<>();
+        if (includeAll) {
+            suggestions.add("all");
+        }
+        for (SkillType skillType : SkillType.values()) {
+            suggestions.add(skillType.name().toLowerCase());
+        }
+        return suggestions;
+    }
+
+    private static List<String> abilitySuggestions() {
+        List<String> suggestions = new ArrayList<>();
+        for (AbilityType ability : AbilityType.values()) {
+            suggestions.add(ability.name().toLowerCase());
+        }
+        return suggestions;
     }
 }

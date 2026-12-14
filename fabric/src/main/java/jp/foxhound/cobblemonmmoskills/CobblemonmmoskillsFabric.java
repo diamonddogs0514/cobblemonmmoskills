@@ -25,7 +25,9 @@ public final class CobblemonmmoskillsFabric implements ModInitializer {
         PlayerBlockBreakEvents.AFTER.register(skillManager::onBlockBroken);
         AttackBlockCallback.EVENT.register(skillManager::onAttackBlock);
         AttackEntityCallback.EVENT.register(skillManager::onAttackEntity);
-        UseBlockCallback.EVENT.register(skillManager::onUseBlock);
+        UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
+            return skillManager.onUseBlock(player, world, hand, hitResult);
+        });
         UseItemCallback.EVENT.register(skillManager::onUseItem);
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(skillManager::allowLivingDamage);
         ServerLivingEntityEvents.AFTER_DAMAGE.register(skillManager::onLivingAfterDamage);

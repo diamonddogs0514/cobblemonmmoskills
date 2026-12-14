@@ -1,23 +1,27 @@
 package jp.foxhound.cobblemonmmoskills.state;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map.Entry;
 import java.util.Map;
 import java.util.UUID;
 import java.util.Set;
 import jp.foxhound.cobblemonmmoskills.Cobblemonmmoskills;
 import jp.foxhound.cobblemonmmoskills.skill.PlayerSkillProfile;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.storage.DimensionDataStorage;
 
 public final class SkillPersistentState extends SavedData {
     private static final String STATE_KEY = Cobblemonmmoskills.MOD_ID + "_skills";
     private final Map<UUID, PlayerSkillProfile> profiles = new HashMap<>();
+    private final Set<String> playerPlacedBlocks = new HashSet<>();
 
     public static final Factory<SkillPersistentState> TYPE = new Factory<>(
         SkillPersistentState::new,
@@ -55,6 +59,34 @@ public final class SkillPersistentState extends SavedData {
         return count;
     }
 
+    public void markPlayerPlaced(ServerLevel level, BlockPos pos) {
+        if (playerPlacedBlocks.add(blockKey(level, pos))) {
+            setDirty();
+        }
+    }
+
+    public boolean consumePlayerPlaced(ServerLevel level, BlockPos pos) {
+        boolean removed = playerPlacedBlocks.remove(blockKey(level, pos));
+        if (removed) {
+            setDirty();
+        }
+        return removed;
+    }
+
+    public boolean isPlayerPlaced(ServerLevel level, BlockPos pos) {
+        return playerPlacedBlocks.contains(blockKey(level, pos));
+    }
+
+    public Set<String> playerPlacedBlockKeys() {
+        return Set.copyOf(playerPlacedBlocks);
+    }
+
+    public void removePlayerPlaced(Set<String> blockKeys) {
+        if (playerPlacedBlocks.removeAll(blockKeys)) {
+            setDirty();
+        }
+    }
+
     public static SkillPersistentState get(MinecraftServer server) {
         DimensionDataStorage dataStorage = server.overworld().getDataStorage();
         return dataStorage.computeIfAbsent(TYPE, STATE_KEY);
@@ -72,6 +104,15 @@ public final class SkillPersistentState extends SavedData {
         }
 
         nbt.put("players", players);
+
+        ListTag placedBlocks = new ListTag();
+        for (String blockKey : playerPlacedBlocks) {
+            CompoundTag blockNbt = new CompoundTag();
+            blockNbt.putString("key", blockKey);
+            placedBlocks.add(blockNbt);
+        }
+
+        nbt.put("playerPlacedBlocks", placedBlocks);
         return nbt;
     }
 
@@ -87,6 +128,15 @@ public final class SkillPersistentState extends SavedData {
             );
         }
 
+        ListTag placedBlocks = nbt.getList("playerPlacedBlocks", Tag.TAG_COMPOUND);
+        for (int i = 0; i < placedBlocks.size(); i++) {
+            state.playerPlacedBlocks.add(placedBlocks.getCompound(i).getString("key"));
+        }
+
         return state;
+    }
+
+    private static String blockKey(ServerLevel level, BlockPos pos) {
+        return level.dimension().location() + ":" + pos.asLong();
     }
 }

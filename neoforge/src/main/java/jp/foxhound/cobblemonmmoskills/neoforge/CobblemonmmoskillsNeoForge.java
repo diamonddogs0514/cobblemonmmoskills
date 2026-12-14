@@ -31,6 +31,7 @@ public final class CobblemonmmoskillsNeoForge {
         modBus.addListener(this::onCommonSetup);
 
         NeoForge.EVENT_BUS.addListener(this::onBlockBreak);
+        NeoForge.EVENT_BUS.addListener(this::onBlockPlace);
         NeoForge.EVENT_BUS.addListener(this::onAttackEntity);
         NeoForge.EVENT_BUS.addListener(this::onLeftClickBlock);
         NeoForge.EVENT_BUS.addListener(this::onRightClickBlock);
@@ -51,12 +52,25 @@ public final class CobblemonmmoskillsNeoForge {
             return;
         }
 
-        SkillManager.getInstance().onBlockBroken(
+        SkillManager.getInstance().scheduleConfirmedBlockBreak(
             level,
             event.getPlayer(),
             event.getPos(),
             event.getState(),
             event.getLevel().getBlockEntity(event.getPos())
+        );
+    }
+
+    private void onBlockPlace(BlockEvent.EntityPlaceEvent event) {
+        if (event.isCanceled() || !(event.getLevel() instanceof Level level) || !(event.getEntity() instanceof net.minecraft.world.entity.player.Player player)) {
+            return;
+        }
+
+        SkillManager.getInstance().onBlockPlaced(
+            level,
+            player,
+            event.getPos(),
+            event.getPlacedBlock()
         );
     }
 
@@ -90,11 +104,15 @@ public final class CobblemonmmoskillsNeoForge {
     }
 
     private void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
-        SkillManager.getInstance().onUseItem(
+        var result = SkillManager.getInstance().onUseItem(
             event.getEntity(),
             event.getLevel(),
             event.getHand()
         );
+        if (result.getResult() != net.minecraft.world.InteractionResult.PASS) {
+            event.setCanceled(true);
+            event.setCancellationResult(result.getResult());
+        }
     }
 
     private void onLivingIncomingDamage(LivingIncomingDamageEvent event) {

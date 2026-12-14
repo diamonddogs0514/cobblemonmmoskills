@@ -2,6 +2,7 @@ package jp.foxhound.cobblemonmmoskills;
 
 import jp.foxhound.cobblemonmmoskills.integration.CobblemonBreedingEvents;
 import jp.foxhound.cobblemonmmoskills.integration.CobblemonCaptureEvents;
+import jp.foxhound.cobblemonmmoskills.integration.CobblemonHerbalismEvents;
 import jp.foxhound.cobblemonmmoskills.integration.CobblemonTrainingEvents;
 
 public final class Cobblemonmmoskills {
@@ -14,5 +15,6 @@ public final class Cobblemonmmoskills {
         CobblemonTrainingEvents.register();
         CobblemonCaptureEvents.register();
         CobblemonBreedingEvents.register();
+        CobblemonHerbalismEvents.register();
     }
 }

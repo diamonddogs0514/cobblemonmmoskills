@@ -17,7 +17,7 @@ Cobblemon MMO Skills adds mcMMO-style skill progression to Minecraft Fabric serv
 - Fabric API
 - Fabric Language Kotlin
 - Architectury API
-- Cobblemon 1.7.3 for Minecraft 1.21.1
+- Cobblemon 1.8.1 for Minecraft 1.21.1
 
 ## Building
 

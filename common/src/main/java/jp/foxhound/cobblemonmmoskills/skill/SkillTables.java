@@ -17,7 +17,6 @@ import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 
 public final class SkillTables {
@@ -321,6 +320,11 @@ public final class SkillTables {
         return MINING_XP.getOrDefault(block, COBBLEMON_MINING_XP.getOrDefault(blockId(block), 0));
     }
 
+    public static boolean isOreBlock(Block block) {
+        String id = blockId(block);
+        return id.endsWith("_ore") || id.contains("_ore_");
+    }
+
     public static int woodcuttingSkillXp(Block block) {
         return WOODCUTTING_XP.getOrDefault(block, COBBLEMON_WOODCUTTING_XP.getOrDefault(blockId(block), 0));
     }
@@ -397,7 +401,36 @@ public final class SkillTables {
     }
 
     public static double herbalismGreenThumbChance(int level) {
-        return Math.min(50.0, level * 0.50);
+        return Math.min(50.0, steppedLevel(level) * 0.05);
+    }
+
+    public static double herbalismFreeReplantChance(int level) {
+        return Math.min(50.0, steppedLevel(level) * 0.05);
+    }
+
+    public static double herbalismDoubleDropsChance(int level) {
+        return scaledFromUnlock(level, PassiveType.DOUBLE_DROPS.unlockLevel(), 25.0);
+    }
+
+    public static int herbalismFarmersDietBonusNutrition(int level) {
+        if (!PassiveType.FARMERS_DIET.isUnlocked(level)) {
+            return 0;
+        }
+        return Math.min(4, 1 + (steppedLevel(level) - PassiveType.FARMERS_DIET.unlockLevel()) / 250);
+    }
+
+    public static int growthPulseRadius(int level) {
+        if (level < AbilityType.GROWTH_PULSE.unlockLevel()) {
+            return 0;
+        }
+        return Math.min(6, 2 + (level - AbilityType.GROWTH_PULSE.unlockLevel()) / 200);
+    }
+
+    public static int growthPulseMaxTargets(int level) {
+        if (level < AbilityType.GROWTH_PULSE.unlockLevel()) {
+            return 0;
+        }
+        return 8 + steppedLevel(level) / 5;
     }
 
     public static double axesArmorImpactChance(int level) {
@@ -414,7 +447,15 @@ public final class SkillTables {
     }
 
     public static double unarmedIronArmChance(int level) {
-        return Math.min(30.0, level * 0.30);
+        return scaledFromUnlock(level, PassiveType.IRON_ARM.unlockLevel(), 30.0);
+    }
+
+    public static double unarmedBaseDamageBonus(int level) {
+        return scaledFromUnlock(level, PassiveType.HEAVY_HANDS.unlockLevel(), 4.0);
+    }
+
+    public static double unarmedBlackFlashChance(int level) {
+        return scaledFromUnlock(level, PassiveType.FLASH_INSIGHT.unlockLevel(), 5.0);
     }
 
     public static double unarmedSkillXp(float damageDealt, boolean kill) {
@@ -435,7 +476,7 @@ public final class SkillTables {
     }
 
     public static double herbalismSkillXp(Block block) {
-        return HERBALISM_XP.getOrDefault(block, 0);
+        return HERBALISM_XP.getOrDefault(block, cobblemonHerbalismSkillXp(block));
     }
 
     public static double alchemyPotionBountyChance(int level) {
@@ -477,7 +518,7 @@ public final class SkillTables {
     }
 
     public static double trainingBattleExperienceBonusPercent(int level) {
-        return Math.min(25.0, level * 0.25);
+        return Math.min(15.0, steppedLevel(level) * 0.015);
     }
 
     public static int trainingBattleExperienceBonusAmount(int level, int baseExperience) {
@@ -485,18 +526,30 @@ public final class SkillTables {
     }
 
     public static double trainingSkillXpFromBattleExperience(int gainedExperience) {
-        if (gainedExperience <= 0) {
-            return 0.0;
-        }
-        return Math.max(20.0, gainedExperience * 0.20);
+        return 0.0;
     }
 
     public static double trainingSkillXpFromLevelGain(int oldLevel, int newLevel) {
-        return Math.max(0, newLevel - oldLevel) * 300.0;
+        return 0.0;
+    }
+
+    public static double trainingSkillXpFromVictory() {
+        return 300.0;
+    }
+
+    public static int trainingBattleBondFriendshipBonus(int level) {
+        if (!PassiveType.BATTLE_BOND.isUnlocked(level)) {
+            return 0;
+        }
+        return Math.min(10, 1 + (steppedLevel(level) - PassiveType.BATTLE_BOND.unlockLevel()) / 100);
+    }
+
+    public static double trainingSecondWindChance(int level) {
+        return scaledFromUnlock(level, PassiveType.SECOND_WIND.unlockLevel(), 20.0);
     }
 
     public static double captureCatchRateBonusPercent(int level) {
-        return Math.min(10.0, level * 0.10);
+        return Math.min(10.0, steppedLevel(level) * 0.01);
     }
 
     public static float captureCatchRateBonusMultiplier(int level) {
@@ -504,12 +557,29 @@ public final class SkillTables {
     }
 
     public static double captureSkillXp(int pokemonLevel, boolean criticalCapture) {
-        double base = 200.0 + Math.max(1, pokemonLevel) * 8.0;
-        return criticalCapture ? base + 150.0 : base;
+        return 300.0;
+    }
+
+    public static double captureBallSalvageChance(int level) {
+        return scaledFromUnlock(level, PassiveType.BALL_SALVAGE.unlockLevel(), 15.0);
+    }
+
+    public static double captureCriticalEyeChance(int level) {
+        return scaledFromUnlock(level, PassiveType.CRITICAL_EYE.unlockLevel(), 5.0);
     }
 
     public static int breedingEggFriendshipBonus(int level) {
-        return Math.min(20, level / 5);
+        if (!PassiveType.NURTURING.isUnlocked(level)) {
+            return 0;
+        }
+        return Math.min(30, 1 + (steppedLevel(level) - PassiveType.NURTURING.unlockLevel()) / 30);
+    }
+
+    public static int breedingWarmNestFriendshipBonus(int level) {
+        if (!PassiveType.WARM_NEST.isUnlocked(level)) {
+            return 0;
+        }
+        return Math.min(10, 1 + (steppedLevel(level) - PassiveType.WARM_NEST.unlockLevel()) / 50);
     }
 
     public static double breedingSkillXpFromEggCollected() {
@@ -517,12 +587,20 @@ public final class SkillTables {
     }
 
     public static double breedingSkillXpFromEggHatched(int eggCycles) {
-        return 200.0 + Math.max(0, eggCycles) * 4.0;
+        return 300.0;
+    }
+
+    public static double breedingPerfectPotentialChance(int level) {
+        if (!PassiveType.PERFECT_POTENTIAL.isUnlocked(level)) {
+            return 0.0;
+        }
+        int upgrades = (steppedLevel(level) - PassiveType.PERFECT_POTENTIAL.unlockLevel()) / 5;
+        return Math.min(4.0, 0.5 + upgrades * 0.025);
     }
 
     public static boolean isHerbalismHarvestTarget(BlockState state) {
         Block block = state.getBlock();
-        if (!HERBALISM_XP.containsKey(block)) {
+        if (!HERBALISM_XP.containsKey(block) && cobblemonHerbalismSkillXp(block) <= 0) {
             return false;
         }
 
@@ -547,7 +625,40 @@ public final class SkillTables {
             || block == Blocks.SUGAR_CANE
             || block == Blocks.CACTUS
             || block == Blocks.BAMBOO
-            || block == Blocks.KELP;
+            || block == Blocks.KELP
+            || isCobblemonHerbalismHarvestTarget(state);
+    }
+
+    public static boolean isNativeCobblemonHarvestTarget(BlockState state) {
+        String id = blockId(state.getBlock());
+        return id.startsWith("cobblemon:") && (id.endsWith("_berry") || id.endsWith("_apricorn"));
+    }
+
+    public static BlockState growthPulseMaturedState(BlockState state) {
+        IntegerProperty age = ageProperty(state);
+        if (age == null) {
+            return null;
+        }
+        int maximum = age.getPossibleValues().stream().mapToInt(Integer::intValue).max().orElse(state.getValue(age));
+        if (state.getValue(age) >= maximum) {
+            return null;
+        }
+        return state.setValue(age, maximum);
+    }
+
+    public static boolean wasRightClickHarvested(BlockState before, BlockState after) {
+        if (before.getBlock() != after.getBlock()) {
+            return false;
+        }
+
+        IntegerProperty beforeAge = ageProperty(before);
+        IntegerProperty afterAge = ageProperty(after);
+        if (beforeAge == null || afterAge == null || !beforeAge.equals(afterAge)) {
+            return false;
+        }
+
+        return after.getValue(afterAge) < before.getValue(beforeAge)
+            || !isHerbalismHarvestTarget(after);
     }
 
     public static BlockState replantedState(BlockState harvestedState) {
@@ -571,7 +682,7 @@ public final class SkillTables {
             return block.defaultBlockState().setValue(SweetBerryBushBlock.AGE, 1);
         }
 
-        return null;
+        return cobblemonReplantedState(harvestedState);
     }
 
     public static BlockState greenThumbReplantedState(BlockState harvestedState, int level, RandomSource random) {
@@ -602,6 +713,11 @@ public final class SkillTables {
             return replanted.setValue(SweetBerryBushBlock.AGE, Math.max(1, Math.min(3, bonusAge)));
         }
 
+        BlockState cobblemonState = cobblemonGreenThumbReplantedState(replanted, bonusAge);
+        if (cobblemonState != null) {
+            return cobblemonState;
+        }
+
         return replanted;
     }
 
@@ -613,6 +729,134 @@ public final class SkillTables {
 
         double chance = Math.min(100.0, level * (13.3 / 200.0));
         return random.nextDouble() * 100.0 < chance ? targetAge : 0;
+    }
+
+    private static int steppedLevel(int level) {
+        return Math.max(0, level / 5 * 5);
+    }
+
+    private static double scaledFromUnlock(int level, int unlockLevel, double maximum) {
+        if (level < unlockLevel) {
+            return 0.0;
+        }
+        int stepped = steppedLevel(level);
+        int stepsAvailable = Math.max(1, (SkillProgress.MAX_LEVEL - unlockLevel) / 5 + 1);
+        int currentStep = Math.max(1, (stepped - unlockLevel) / 5 + 1);
+        return Math.min(maximum, maximum * currentStep / stepsAvailable);
+    }
+
+    private static int cobblemonHerbalismSkillXp(Block block) {
+        String id = blockId(block);
+        if (!id.startsWith("cobblemon:")) {
+            return 0;
+        }
+
+        if (id.endsWith("_berry")) {
+            return 35;
+        }
+
+        if (id.endsWith("_apricorn")) {
+            return 30;
+        }
+
+        if (id.endsWith("_mint")) {
+            return 45;
+        }
+
+        return switch (id) {
+            case "cobblemon:medicinal_leek", "cobblemon:bugwort" -> 35;
+            case "cobblemon:galarica_nut_bush" -> 40;
+            case "cobblemon:hearty_grains" -> 50;
+            case "cobblemon:revival_herb" -> 60;
+            case "cobblemon:big_root", "cobblemon:energy_root", "cobblemon:pep_up_flower" -> 25;
+            default -> 0;
+        };
+    }
+
+    private static boolean isCobblemonHerbalismHarvestTarget(BlockState state) {
+        String id = blockId(state.getBlock());
+        if (!id.startsWith("cobblemon:")) {
+            return false;
+        }
+
+        if (id.endsWith("_berry")) {
+            return ageAtLeast(state, 5);
+        }
+
+        if (id.endsWith("_apricorn")) {
+            return ageAtLeast(state, 3);
+        }
+
+        if (id.endsWith("_mint")) {
+            return ageAtLeast(state, 7);
+        }
+
+        return switch (id) {
+            case "cobblemon:medicinal_leek", "cobblemon:bugwort", "cobblemon:galarica_nut_bush" -> ageAtLeast(state, 3);
+            case "cobblemon:hearty_grains" -> ageAtLeast(state, 6);
+            case "cobblemon:revival_herb" -> ageAtLeast(state, 8);
+            case "cobblemon:big_root", "cobblemon:energy_root", "cobblemon:pep_up_flower" -> true;
+            default -> false;
+        };
+    }
+
+    private static BlockState cobblemonReplantedState(BlockState harvestedState) {
+        String id = blockId(harvestedState.getBlock());
+        if (!isCobblemonAutoReplantTarget(id)) {
+            return null;
+        }
+
+        IntegerProperty age = ageProperty(harvestedState);
+        if (age == null) {
+            return null;
+        }
+
+        return harvestedState.getBlock().defaultBlockState().setValue(age, 0);
+    }
+
+    private static BlockState cobblemonGreenThumbReplantedState(BlockState replanted, int bonusAge) {
+        String id = blockId(replanted.getBlock());
+        if (!isCobblemonAutoReplantTarget(id)) {
+            return null;
+        }
+
+        IntegerProperty age = ageProperty(replanted);
+        if (age == null) {
+            return null;
+        }
+
+        int maxAge = age.getPossibleValues().stream().mapToInt(Integer::intValue).max().orElse(0);
+        return replanted.setValue(age, Math.min(maxAge, bonusAge));
+    }
+
+    private static boolean isCobblemonAutoReplantTarget(String id) {
+        if (id.endsWith("_berry") || id.endsWith("_mint")) {
+            return true;
+        }
+
+        return switch (id) {
+            case "cobblemon:medicinal_leek", "cobblemon:bugwort", "cobblemon:galarica_nut_bush", "cobblemon:revival_herb" -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean ageAtLeast(BlockState state, int requiredAge) {
+        IntegerProperty age = ageProperty(state);
+        if (age == null) {
+            return false;
+        }
+
+        return state.getValue(age) >= requiredAge;
+    }
+
+    private static IntegerProperty ageProperty(BlockState state) {
+        for (var property : state.getProperties()) {
+            if (property instanceof IntegerProperty integerProperty && "age".equals(integerProperty.getName())) {
+                return integerProperty;
+            }
+        }
+
+        return null;
     }
 
     public record ExcavationTreasure(Item item, int amount, int skillXp, double chancePercent, int unlockLevel, List<Block> sourceBlocks) {

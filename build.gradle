@@ -30,7 +30,6 @@ subprojects {
         maven { url = 'https://maven.architectury.dev/' }
         maven { url = 'https://maven.fabricmc.net/' }
         maven { url = 'https://maven.neoforged.net/releases/' }
-        maven { url = 'https://www.cursemaven.com' }
         maven { url = 'https://maven.nucleoid.xyz/' }
         maven { url = 'https://thedarkcolour.github.io/KotlinForForge/' }
     }
@@ -63,7 +62,9 @@ subprojects {
 
 tasks.register('collectReleaseJars', Copy) {
     dependsOn ':fabric:remapJar', ':neoforge:remapJar'
-    into layout.buildDirectory.dir('release')
+    group = 'build'
+    description = 'Copies the Fabric and NeoForge release jars into the root release directory.'
+    into layout.projectDirectory.dir('release')
 
     from(project(':fabric').tasks.named('remapJar').flatMap { it.archiveFile }) {
         rename { "${rootProject.archives_base_name}-${rootProject.minecraft_version}-fabric-${rootProject.mod_version}.jar" }
@@ -71,5 +72,11 @@ tasks.register('collectReleaseJars', Copy) {
 
     from(project(':neoforge').tasks.named('remapJar').flatMap { it.archiveFile }) {
         rename { "${rootProject.archives_base_name}-${rootProject.minecraft_version}-neoforge-${rootProject.mod_version}.jar" }
+    }
+}
+
+subprojects {
+    tasks.named('build') {
+        finalizedBy rootProject.tasks.named('collectReleaseJars')
     }
 }
