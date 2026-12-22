@@ -1,16 +1,16 @@
-package jp.foxhound.cobblemonmmoskills.skill;
+package jp.foxhound.cobblemonmmoskills.gametest;
 
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.activate;
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.countInInventory;
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.countItems;
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.equip;
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.manager;
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.player;
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.profile;
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.setLevel;
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.totalXp;
+import jp.foxhound.cobblemonmmoskills.skill.*;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.activate;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.countInInventory;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.countItems;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.equip;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.manager;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.player;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.profile;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.setLevel;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.totalXp;
 
-import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
@@ -43,7 +43,9 @@ import net.minecraft.world.phys.AABB;
 
 /** Perks and abilities exercised in a real world with a mock player. */
 public class PerkGameTests {
-    private static final String EMPTY = FabricGameTest.EMPTY_STRUCTURE;
+    private static final String EMPTY = TestSupport.EMPTY;
+    /** NeoForge reports a broken block on the next tick, so block-breaking perks are checked a little later. */
+    private static final int CONFIRM_TICKS = 5;
 
     // ---- Mining / Excavation / Smelting ----
 
@@ -57,8 +59,31 @@ public class PerkGameTests {
 
         helper.assertTrue(player.gameMode.destroyBlock(helper.absolutePos(stone)), "block was not broken");
         helper.assertBlockPresent(Blocks.AIR, stone);
-        helper.assertTrue(totalXp(player, SkillType.MINING) > before, "no Mining XP");
-        helper.succeed();
+        helper.runAfterDelay(CONFIRM_TICKS, () -> {
+            helper.assertTrue(totalXp(player, SkillType.MINING) > before, "no Mining XP");
+            helper.succeed();
+        });
+    }
+
+    /** Felling breaks more blocks while a block break is being handled, which used to crash NeoForge servers. */
+    @GameTest(template = EMPTY)
+    public void treeFellerFellsTheWholeTrunk(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_AXE));
+        for (int y = 1; y <= 6; y++) {
+            helper.setBlock(new BlockPos(3, y, 3), Blocks.OAK_LOG);
+        }
+        activate(helper, player, AbilityType.TREE_FELLER);
+        double before = totalXp(player, SkillType.WOODCUTTING);
+
+        player.gameMode.destroyBlock(helper.absolutePos(new BlockPos(3, 1, 3)));
+        helper.runAfterDelay(5, () -> {
+            for (int y = 1; y <= 6; y++) {
+                helper.assertBlockPresent(Blocks.AIR, new BlockPos(3, y, 3));
+            }
+            helper.assertTrue(totalXp(player, SkillType.WOODCUTTING) > before, "no Woodcutting XP");
+            helper.succeed();
+        });
     }
 
     @GameTest(template = EMPTY)
@@ -74,12 +99,14 @@ public class PerkGameTests {
         activate(helper, player, AbilityType.WIDE_BREAKER);
 
         player.gameMode.destroyBlock(helper.absolutePos(new BlockPos(3, 3, 4)));
+        helper.runAfterDelay(CONFIRM_TICKS, () -> {
         for (int x = 2; x <= 4; x++) {
             for (int y = 2; y <= 4; y++) {
                 helper.assertBlockPresent(Blocks.AIR, new BlockPos(x, y, 4));
             }
         }
-        helper.succeed();
+            helper.succeed();
+        });
     }
 
     @GameTest(template = EMPTY)
@@ -95,12 +122,14 @@ public class PerkGameTests {
         activate(helper, player, AbilityType.EARTHMOVER);
 
         player.gameMode.destroyBlock(helper.absolutePos(new BlockPos(3, 1, 3)));
+        helper.runAfterDelay(CONFIRM_TICKS, () -> {
         for (int x = 2; x <= 4; x++) {
             for (int z = 2; z <= 4; z++) {
                 helper.assertBlockPresent(Blocks.AIR, new BlockPos(x, 1, z));
             }
         }
-        helper.succeed();
+            helper.succeed();
+        });
     }
 
     @GameTest(template = EMPTY)

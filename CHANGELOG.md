@@ -28,6 +28,10 @@
 - Herbalism XP now differs by crop.
 - New stripping (Woodcutting), composting (Herbalism) and brushing (Excavation) XP sources.
 
+### Fixed
+- Fixed a NeoForge server crash (`ConcurrentModificationException`) when an ability breaks extra blocks, such as Tree Feller.
+- Fixed Intensive Training not doubling Training XP: it was cleared before the victory XP was calculated.
+
 ## 2.0.1
 
 ### Fixed

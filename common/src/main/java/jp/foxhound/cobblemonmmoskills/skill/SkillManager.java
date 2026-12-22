@@ -1739,38 +1739,37 @@ public final class SkillManager {
     }
 
     private void flushPendingConfirmedBreaks(MinecraftServer server) {
-        pendingConfirmedBreaks.removeIf(pending -> {
+        if (pendingConfirmedBreaks.isEmpty()) {
+            return;
+        }
+        // Handling a break can break more blocks (Tree Feller, Wide Breaker), which adds to the set again. So take the
+        // current batch out first: anything added meanwhile waits for the next tick.
+        List<PendingConfirmedBreak> batch = new ArrayList<>(pendingConfirmedBreaks);
+        pendingConfirmedBreaks.clear();
+        for (PendingConfirmedBreak pending : batch) {
             ServerLevel level = server.getLevel(net.minecraft.resources.ResourceKey.create(
                 net.minecraft.core.registries.Registries.DIMENSION,
                 net.minecraft.resources.ResourceLocation.parse(pending.dimension())
             ));
             ServerPlayer player = server.getPlayerList().getPlayer(pending.playerId());
             if (level == null || player == null) {
-                return true;
+                continue;
             }
 
             BlockPos pos = BlockPos.of(pending.posLong());
             if (!level.getBlockState(pos).equals(pending.state())) {
                 onBlockBroken(level, player, pos, pending.state(), pending.blockEntity());
-                return true;
+            } else if (pending.remainingTicks() > 1) {
+                pendingConfirmedBreaks.add(new PendingConfirmedBreak(
+                    pending.dimension(),
+                    pending.posLong(),
+                    pending.playerId(),
+                    pending.state(),
+                    pending.blockEntity(),
+                    pending.remainingTicks() - 1
+                ));
             }
-
-            return pending.remainingTicks() <= 1;
-        });
-
-        Set<PendingConfirmedBreak> delayed = new HashSet<>();
-        for (PendingConfirmedBreak pending : pendingConfirmedBreaks) {
-            delayed.add(new PendingConfirmedBreak(
-                pending.dimension(),
-                pending.posLong(),
-                pending.playerId(),
-                pending.state(),
-                pending.blockEntity(),
-                pending.remainingTicks() - 1
-            ));
         }
-        pendingConfirmedBreaks.clear();
-        pendingConfirmedBreaks.addAll(delayed);
     }
 
     private void flushPendingRightClickHarvests(MinecraftServer server) {

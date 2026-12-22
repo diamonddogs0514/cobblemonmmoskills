@@ -1,13 +1,12 @@
-package jp.foxhound.cobblemonmmoskills.skill;
+package jp.foxhound.cobblemonmmoskills.gametest;
 
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.manager;
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.player;
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.profile;
+import jp.foxhound.cobblemonmmoskills.skill.*;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.manager;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.player;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.profile;
 
 import com.mojang.brigadier.CommandDispatcher;
 import java.util.List;
-import jp.foxhound.cobblemonmmoskills.gui.SkillGuiFactory;
-import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -15,7 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 
 /** Every GUI screen and the player commands open without throwing, at several progress states. */
 public class UiGameTests {
-    private static final String EMPTY = FabricGameTest.EMPTY_STRUCTURE;
+    private static final String EMPTY = TestSupport.EMPTY;
 
     @GameTest(template = EMPTY, timeoutTicks = 200)
     public void everyGuiScreenOpensForANewPlayer(GameTestHelper helper) {
@@ -98,7 +97,7 @@ public class UiGameTests {
     /** Every mod translation key used by item names and lore in the menu exists in en_us.json. */
     private static void assertEveryTextIsTranslated(GameTestHelper helper, net.minecraft.world.inventory.AbstractContainerMenu menu) {
         java.util.Set<String> known;
-        try (var in = UiGameTests.class.getResourceAsStream("/assets/cobblemonmmoskills/lang/en_us.json")) {
+        try (var in = SkillType.class.getClassLoader().getResourceAsStream("assets/cobblemonmmoskills/lang/en_us.json")) {
             known = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))
                 .getAsJsonObject().keySet();
         } catch (java.io.IOException error) {
@@ -159,7 +158,7 @@ public class UiGameTests {
         PassiveType third = (PassiveType) views.get(2).perk();
         var pickup = net.minecraft.world.inventory.ClickType.PICKUP;
 
-        SkillGuiFactory.openDetail(player, skill);
+        GameTestPlatform.openDetail(player, skill);
         assertEveryTextIsTranslated(helper, player.containerMenu);
         helper.assertTrue(player.containerMenu.getSlot(2).getItem().is(net.minecraft.world.item.Items.LIGHT_GRAY_STAINED_GLASS_PANE), "slot 1 is not empty");
         player.containerMenu.clicked(slots[0], 0, pickup, player);
@@ -186,7 +185,7 @@ public class UiGameTests {
         helper.assertTrue(manager().getSelectedPassives(player, skill).size() == 1, "unequip from the top row failed");
 
         for (SkillType each : SkillType.values()) {
-            SkillGuiFactory.openDetail(player, each);
+            GameTestPlatform.openDetail(player, each);
             assertEveryTextIsTranslated(helper, player.containerMenu);
         }
         player.closeContainer();
@@ -198,7 +197,7 @@ public class UiGameTests {
     public void lockedPerksShowAsBarriersInEverySkill(GameTestHelper helper) {
         ServerPlayer player = player(helper);
         for (SkillType skill : SkillType.values()) {
-            SkillGuiFactory.openDetail(player, skill);
+            GameTestPlatform.openDetail(player, skill);
             checkIcons(helper, player, skill, jp.foxhound.cobblemonmmoskills.gui.PerkView.passives(player, skill), 1);
             checkIcons(helper, player, skill, jp.foxhound.cobblemonmmoskills.gui.PerkView.actives(player, skill), 3);
         }
@@ -224,24 +223,24 @@ public class UiGameTests {
 
     private static void openEverything(GameTestHelper helper, ServerPlayer player) {
         StringBuilder failures = new StringBuilder();
-        run(failures, "main", () -> SkillGuiFactory.openMain(player));
+        run(failures, "main", () -> GameTestPlatform.openMain(player));
         for (int tab = 0; tab <= SkillType.values().length; tab++) {
             int index = tab;
-            run(failures, "leaderboard " + tab, () -> SkillGuiFactory.openLeaderboard(player, index));
+            run(failures, "leaderboard " + tab, () -> GameTestPlatform.openLeaderboard(player, index));
         }
         for (SkillType skill : SkillType.values()) {
-            run(failures, "detail " + skill, () -> SkillGuiFactory.openDetail(player, skill));
-            run(failures, "prestige " + skill, () -> SkillGuiFactory.openPrestigeConfirm(player, skill));
-            run(failures, "loadout " + skill, () -> SkillGuiFactory.openLoadout(player, skill));
-            run(failures, "lottery " + skill, () -> jp.foxhound.cobblemonmmoskills.gui.LotteryScreen.open(player, skill, () -> SkillGuiFactory.openLoadout(player, skill)));
-            run(failures, "passive roadmap " + skill, () -> SkillGuiFactory.openPassiveRoadmap(player, skill, 0));
-            run(failures, "active roadmap " + skill, () -> SkillGuiFactory.openActiveRoadmap(player, skill, 0));
+            run(failures, "detail " + skill, () -> GameTestPlatform.openDetail(player, skill));
+            run(failures, "prestige " + skill, () -> GameTestPlatform.openPrestigeConfirm(player, skill));
+            run(failures, "loadout " + skill, () -> GameTestPlatform.openLoadout(player, skill));
+            run(failures, "lottery " + skill, () -> jp.foxhound.cobblemonmmoskills.gui.LotteryScreen.open(player, skill, () -> GameTestPlatform.openLoadout(player, skill)));
+            run(failures, "passive roadmap " + skill, () -> GameTestPlatform.openPassiveRoadmap(player, skill, 0));
+            run(failures, "active roadmap " + skill, () -> GameTestPlatform.openActiveRoadmap(player, skill, 0));
         }
         for (PassiveType passive : PassiveType.values()) {
-            run(failures, "roadmap " + passive, () -> SkillGuiFactory.openPassiveRoadmap(player, passive, 0));
+            run(failures, "roadmap " + passive, () -> GameTestPlatform.openPassiveRoadmap(player, passive, 0));
         }
         for (AbilityType ability : AbilityType.values()) {
-            run(failures, "roadmap " + ability, () -> SkillGuiFactory.openActiveRoadmap(player, ability, 0));
+            run(failures, "roadmap " + ability, () -> GameTestPlatform.openActiveRoadmap(player, ability, 0));
         }
         player.closeContainer();
         helper.assertTrue(failures.isEmpty(), failures.toString());

@@ -1,11 +1,12 @@
-package jp.foxhound.cobblemonmmoskills.skill;
+package jp.foxhound.cobblemonmmoskills.gametest;
 
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.activate;
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.equip;
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.manager;
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.player;
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.setLevel;
-import static jp.foxhound.cobblemonmmoskills.skill.TestSupport.totalXp;
+import jp.foxhound.cobblemonmmoskills.skill.*;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.activate;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.equip;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.manager;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.player;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.setLevel;
+import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.totalXp;
 
 import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
@@ -16,12 +17,9 @@ import kotlin.Unit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -31,7 +29,7 @@ import net.minecraft.world.phys.Vec3;
  * where the values are sampled.
  */
 public class RidingGameTests {
-    private static final String EMPTY = FabricGameTest.EMPTY_STRUCTURE;
+    private static final String EMPTY = TestSupport.EMPTY;
     private static final int SETTLE_TICKS = 20;
 
     /** One mounted player, and the riding values clients are sent (sampled at the end of each server tick). */
@@ -84,7 +82,7 @@ public class RidingGameTests {
     private static void startSampling() {
         if (!sampling) {
             sampling = true;
-            ServerTickEvents.END_SERVER_TICK.register(server -> RIDES.forEach(Ride::sample));
+            GameTestPlatform.onEndServerTick(server -> RIDES.forEach(Ride::sample));
         }
     }
 
@@ -93,11 +91,7 @@ public class RidingGameTests {
      * to stand on the ground (Cobblemon throws the rider off a land mount that is not on the ground) and mounts it.
      */
     private static void ride(GameTestHelper helper, ServerPlayer player, Consumer<Ride> test) {
-        for (int x = 0; x < 8; x++) {
-            for (int z = 0; z < 8; z++) {
-                helper.setBlock(x, 0, z, Blocks.STONE);
-            }
-        }
+        TestSupport.floor(helper);
         Pokemon pokemon = PokemonProperties.Companion.parse("arcanine level=50").create(player);
         helper.assertTrue(Cobblemon.INSTANCE.getStorage().getParty(player).add(pokemon), "could not add the mount to the party");
         PokemonEntity mount = pokemon.sendOut(helper.getLevel(), helper.absoluteVec(new Vec3(3.5, 1.0, 3.5)), null, entity -> Unit.INSTANCE);

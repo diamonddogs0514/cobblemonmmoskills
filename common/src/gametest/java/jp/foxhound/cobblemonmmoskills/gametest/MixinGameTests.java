@@ -1,9 +1,9 @@
-package jp.foxhound.cobblemonmmoskills.skill;
+package jp.foxhound.cobblemonmmoskills.gametest;
 
+import jp.foxhound.cobblemonmmoskills.skill.*;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
-import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 
@@ -37,7 +37,7 @@ public class MixinGameTests {
         "net.minecraft.world.entity.projectile.ThrownPotion",
     };
 
-    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    @GameTest(template = TestSupport.EMPTY)
     public void everyPatchedClassCarriesItsPatch(GameTestHelper helper) {
         List<String> problems = new ArrayList<>();
         for (String target : TARGETS) {

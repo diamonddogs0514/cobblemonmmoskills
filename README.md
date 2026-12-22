@@ -62,6 +62,14 @@ The jars are written to:
 
 To test in a development client, run `:fabric:runClient` or `:neoforge:runClient`. These clients use Cobblemon `cobblemon_runtime_version` from `gradle.properties`.
 
+### Automated tests
+
+```powershell
+.\gradlew.bat --parallel --continue :common:test :fabric:runGametest :neoforge:runGametest
+```
+
+This runs the unit tests and the in-game tests on both loaders, on real test servers without a client. The in-game tests are shared by both loaders and live in `common/src/gametest`; add new test classes to the list in `AllGameTests`. Results are in `fabric/build/gametest/junit.xml` and `neoforge/build/gametest/junit.xml`. To run only some of them, add `-PgametestFilter=<part of a test name>`.
+
 ## License
 
 This project is licensed under GPL-3.0-only. See `LICENSE.txt` for the full license text.

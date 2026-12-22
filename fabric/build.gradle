@@ -69,6 +69,9 @@ jar {
 // ---- GameTests: in-world tests on a headless server (./gradlew :fabric:runGametest). Not part of the release jar. ----
 sourceSets {
     gametest {
+        // The tests themselves are shared with NeoForge.
+        java.srcDir project(':common').file('src/gametest/java')
+        resources.srcDir project(':common').file('src/gametest/resources')
         compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
         runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
     }
@@ -84,6 +87,7 @@ loom {
             vmArg "-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.get().asFile}/gametest/junit.xml"
             // Fails a mixin whose injection point matched nothing, instead of silently skipping it (require = 0).
             vmArg "-Dmixin.debug.countInjections=true"
+            vmArg "-Dcobblemonmmoskills.gametest.filter=${project.findProperty('gametestFilter') ?: ''}"
             runDir "build/gametest"
         }
     }
@@ -100,3 +104,11 @@ dependencies {
 }
 
 loom.runs.gametest.vmArg "-Xbootclasspath/a:${configurations.gametestIcu.singleFile}"
+
+// A server that fails to start can hang instead of exiting.
+tasks.matching { it.name == 'runGametest' }.configureEach {
+    timeout = java.time.Duration.ofMinutes(4)
+    // So a failed run cannot be mistaken for the previous one.
+    def report = layout.buildDirectory.file("gametest/junit.xml").get().asFile
+    doFirst { report.delete() }
+}

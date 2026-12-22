@@ -38,12 +38,8 @@ object CobblemonTrainingEvents {
 
     private fun onBattleStarted(event: BattleStartedEvent.Post) {
         val manager = SkillManager.getInstance()
-        event.battle.onEndHandlers.add { battle ->
-            battle.playerUUIDs
-                .distinct()
-                .forEach(manager.activeAbilities::endBattle)
-        }
-
+        // Do not clear abilities in onEndHandlers: they run before BATTLE_VICTORY, which still needs them for the XP.
+        // SkillManager.tick clears them for battles that end any other way.
         event.battle.actors
             .flatMap { it.getPlayerUUIDs() }
             .distinct()

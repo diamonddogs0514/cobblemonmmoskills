@@ -67,3 +67,45 @@ jar {
         rename { "${it}_${rootProject.archives_base_name}" }
     }
 }
+
+// ---- GameTests: the shared in-world tests (common/src/gametest) on a headless NeoForge server (./gradlew :neoforge:runGametest). Not part of the release jar. ----
+sourceSets {
+    gametest {
+        java.srcDir project(':common').file('src/gametest/java')
+        resources.srcDir project(':common').file('src/gametest/resources')
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+}
+
+loom {
+    mods {
+        create("cobblemonmmoskills") {
+            sourceSet sourceSets.main
+        }
+        create("cobblemonmmoskills_gametest") {
+            sourceSet sourceSets.gametest
+        }
+    }
+    runs {
+        gametest {
+            server()
+            forgeTemplate "gameTestServer"
+            name "Game Test"
+            source sourceSets.gametest
+            vmArg "-Dneoforge.enableGameTest=true"
+            vmArg "-Dneoforge.gameTestServer=true"
+            vmArg "-Dcobblemonmmoskills.gametest.report=${project.layout.buildDirectory.get().asFile}/gametest/junit.xml"
+            vmArg "-Dcobblemonmmoskills.gametest.filter=${project.findProperty('gametestFilter') ?: ''}"
+            runDir "build/gametest"
+        }
+    }
+}
+
+// A server that fails to start can hang instead of exiting.
+tasks.matching { it.name == 'runGametest' }.configureEach {
+    timeout = java.time.Duration.ofMinutes(4)
+    // So a failed run cannot be mistaken for the previous one.
+    def report = layout.buildDirectory.file("gametest/junit.xml").get().asFile
+    doFirst { report.delete() }
+}

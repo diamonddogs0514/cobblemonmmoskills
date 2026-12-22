@@ -634,7 +634,7 @@ public final class PerkEffects {
     // ---- Crafting ----
 
     /** Extended Brew: longer effects on a potion the player brewed. */
-    void extendBrew(ServerPlayer player, ItemStack stack) {
+    public void extendBrew(ServerPlayer player, ItemStack stack) {
         if (!has(player, PassiveType.EXTENDED_BREW)) {
             return;
         }
@@ -680,7 +680,7 @@ public final class PerkEffects {
     }
 
     /** Salvage: breaks down held gear at an anvil for part of its material. */
-    boolean trySalvage(ServerPlayer player) {
+    public boolean trySalvage(ServerPlayer player) {
         ItemStack held = player.getMainHandItem();
         if (!has(player, PassiveType.SALVAGE) || !held.isDamageableItem()) {
             return false;
