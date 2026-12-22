@@ -11,6 +11,10 @@ import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 @Mod("cobblemonmmoskills_gametest")
 public final class NeoForgeGameTestMod {
     public NeoForgeGameTestMod(IEventBus modBus) {
+        if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient() && ClientCheck.enabled()) {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                (net.neoforged.neoforge.client.event.ClientTickEvent.Post event) -> ClientCheck.tick());
+        }
         modBus.addListener((RegisterGameTestsEvent event) -> {
             event.register(AllGameTests.class);
             String report = System.getProperty("cobblemonmmoskills.gametest.report");

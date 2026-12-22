@@ -15,11 +15,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-/** How one perk looks to one player: name, icon, state and description lines. Shared by every loadout layout. */
-public record PerkView(SkillPerk perk, boolean unlocked, boolean equipped, Item icon, Component name, List<Component> details) {
+/** How one perk looks to one player: icon, state and description lines. */
+public record PerkView(SkillPerk perk, boolean unlocked, boolean equipped, Item icon, List<Component> details) {
 
     public boolean passive() {
         return perk instanceof PassiveType;
@@ -33,34 +32,29 @@ public record PerkView(SkillPerk perk, boolean unlocked, boolean equipped, Item 
             ? manager.isPassiveEquipped(player, passive)
             : manager.getSelectedAbility(player, perk.skillType()) == perk;
 
-        Component name = equipped
-            ? Component.literal("✔ ").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD)
-                .append(Component.literal(perk.displayName()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
-            : Component.literal(perk.displayName()).withStyle(unlocked ? (perk instanceof PassiveType ? ChatFormatting.GREEN : ChatFormatting.RED) : ChatFormatting.DARK_GRAY);
-
         List<Component> details = new ArrayList<>();
         details.add(kindTag(perk));
         if (equipped) {
             details.add(t("loadout.equipped_tag").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD));
         }
         details.add(PerkCatalog.description(perk).copy().withStyle(ChatFormatting.GRAY));
-        if (perk instanceof PassiveType passive) {
-            Component value = PerkCatalog.value(passive, level);
-            if (value != null) {
-                details.add(value.copy().withStyle(ChatFormatting.AQUA));
-            }
-        } else if (perk instanceof AbilityType ability) {
-            details.add((ability.activationMode() == AbilityActivationMode.TIMED
+        Component value = PerkCatalog.levelValue(perk, level);
+        boolean timed = perk instanceof AbilityType ability && ability.activationMode() == AbilityActivationMode.TIMED;
+        if (value != null && !timed) {
+            details.add(value.copy().withStyle(ChatFormatting.AQUA));
+        }
+        if (perk instanceof AbilityType ability) {
+            details.add((timed
                 ? t("active.duration", ability.durationSeconds(level))
                 : ability.activationMode() == AbilityActivationMode.NEXT_BATTLE ? t("active.next_battle") : t("active.instant"))
-                .withStyle(ChatFormatting.DARK_GRAY));
-            details.add(t("active.cooldown", ability.cooldownSeconds()).withStyle(ChatFormatting.DARK_GRAY));
-            details.add(AbilityActivation.line(ability.skillType()).copy().withStyle(ChatFormatting.AQUA));
+                .withStyle(ChatFormatting.AQUA));
+            details.add(t("active.cooldown", ability.cooldownSeconds()).withStyle(ChatFormatting.GRAY));
+            details.add(AbilityActivation.line(ability.skillType()).copy().withStyle(ChatFormatting.GRAY));
         }
         if (!unlocked) {
             details.add(t("loadout.locked").withStyle(ChatFormatting.RED));
         }
-        return new PerkView(perk, unlocked, equipped, unlocked ? PerkCatalog.icon(perk) : Items.BARRIER, name, details);
+        return new PerkView(perk, unlocked, equipped, unlocked ? PerkCatalog.icon(perk) : Items.BARRIER, details);
     }
 
     public static List<PerkView> passives(ServerPlayer player, SkillType skillType) {
@@ -77,17 +71,6 @@ public record PerkView(SkillPerk perk, boolean unlocked, boolean equipped, Item 
             views.add(of(player, ability));
         }
         return views;
-    }
-
-    /** What clicking the perk does, as a lore line. */
-    public Component clickHint() {
-        if (!unlocked) {
-            return t("loadout.locked").withStyle(ChatFormatting.RED);
-        }
-        if (equipped) {
-            return t(passive() ? "passive.click_unequip" : "active.click_unequip").withStyle(ChatFormatting.YELLOW);
-        }
-        return t(passive() ? "passive.click_equip" : "active.click_select").withStyle(ChatFormatting.GREEN);
     }
 
     /** Equips or unequips the perk (nothing for a locked perk). */
@@ -109,16 +92,6 @@ public record PerkView(SkillPerk perk, boolean unlocked, boolean equipped, Item 
                 manager.selectActiveAbility(player, ability);
             }
         }
-    }
-
-    public ItemStack stack(boolean withHint) {
-        List<Component> lore = new ArrayList<>(details);
-        if (withHint && unlocked) {
-            lore.add(Component.empty());
-            lore.add(clickHint());
-        }
-        ItemStack stack = ActionMenu.item(icon, name, lore);
-        return equipped ? ActionMenu.glow(stack) : stack;
     }
 
     public static MutableComponent kindTag(SkillPerk perk) {

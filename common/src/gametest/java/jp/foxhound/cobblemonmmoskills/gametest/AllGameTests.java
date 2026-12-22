@@ -24,7 +24,8 @@ public class AllGameTests {
         RidingGameTests.class,
         BattleGameTests.class,
         CaptureGameTests.class,
-        BreedingGameTests.class
+        BreedingGameTests.class,
+        SkillTreeGameTests.class
     );
 
     @GameTestGenerator

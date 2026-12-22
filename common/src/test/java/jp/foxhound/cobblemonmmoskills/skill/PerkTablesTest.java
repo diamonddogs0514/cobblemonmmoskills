@@ -18,6 +18,38 @@ class PerkTablesTest {
     }
 
     @Test
+    void everySkillAndPerkHasItsOwnKindOfIcon() {
+        java.util.Set<net.minecraft.world.item.Item> skillIcons = new java.util.HashSet<>();
+        for (SkillType skill : SkillType.values()) {
+            assertTrue(skillIcons.add(PerkCatalog.skillIcon(skill)), skill + " shares its icon with another skill");
+        }
+        java.util.List<SkillPerk> perks = new java.util.ArrayList<>(java.util.List.of(PassiveType.values()));
+        perks.addAll(java.util.List.of(AbilityType.values()));
+        for (SkillPerk perk : perks) {
+            // BOOK is the fallback for a missing entry, BARRIER means locked.
+            assertTrue(PerkCatalog.icon(perk) != net.minecraft.world.item.Items.BOOK
+                && PerkCatalog.icon(perk) != net.minecraft.world.item.Items.BARRIER, perk + " has no icon");
+        }
+    }
+
+    @Test
+    void perksOfOneSkillHaveDifferentIcons() {
+        java.util.List<String> shared = new java.util.ArrayList<>();
+        for (SkillType skill : SkillType.values()) {
+            java.util.Map<net.minecraft.world.item.Item, SkillPerk> seen = new java.util.HashMap<>();
+            java.util.List<SkillPerk> perks = new java.util.ArrayList<>(PerkCatalog.passives(skill));
+            perks.addAll(PerkCatalog.abilities(skill));
+            for (SkillPerk perk : perks) {
+                SkillPerk other = seen.put(PerkCatalog.icon(perk), perk);
+                if (other != null) {
+                    shared.add(other + " and " + perk);
+                }
+            }
+        }
+        assertTrue(shared.isEmpty(), "same icon in one skill: " + shared);
+    }
+
+    @Test
     void everySkillHasExactlyOneBasePassiveAndOneBaseActive() {
         for (SkillType skill : SkillType.values()) {
             long basePassives = PerkCatalog.passives(skill).stream().filter(PassiveType::isBase).count();

@@ -4,18 +4,18 @@ Cobblemon MMO Skills adds mcMMO-style skill progression to Minecraft with Cobble
 
 ## Features
 
-- 16 skills:
+- 18 skills:
   - Gathering: Mining, Woodcutting, Excavation, Herbalism and Fishing.
   - Combat: Swords, Axes, Unarmed and Archery.
-  - Utility: Acrobatics, Alchemy, Repair and Smelting.
-  - Cobblemon: Training, Capture and Breeding.
+  - Utility: Acrobatics, Alchemy, Repair, Smelting and Enchanting.
+  - Cobblemon: Training, Capture, Breeding and Riding.
 - Active abilities such as Super Breaker, Tree Feller, Green Terra and Black Flash.
-- Passive perks, unlocked by skill level, that you can turn on and off.
+- Passive perks that you can equip and swap.
 - Cobblemon integration:
   - Capture XP and capture bonuses.
   - Breeding XP and egg perks.
   - Battle training XP and battle abilities.
-- An in-game skill GUI and skill leaderboards.
+- A Skill Book (book + iron ingot) that opens the skill tree, where you equip passives and actives, and skill leaderboards.
 - Player skill data that is saved with the world.
 - English and Japanese translations.
 
@@ -36,7 +36,7 @@ The mods in the "Other" row are already required by Cobblemon.
 
 | Command | Description |
 |---|---|
-| `/skills` or `/mmoskills` | Open the skill GUI |
+| `/skills` or `/mmoskills` | Open the skill tree (same as right-clicking the Skill Book) |
 | `/skills select <ability>` | Choose the active ability for a skill |
 | `/skills activate <skill>` | Activate the selected ability |
 | `/mmoskills stats` | Show all your skill levels in chat |
@@ -69,6 +69,12 @@ To test in a development client, run `:fabric:runClient` or `:neoforge:runClient
 ```
 
 This runs the unit tests and the in-game tests on both loaders, on real test servers without a client. The in-game tests are shared by both loaders and live in `common/src/gametest`; add new test classes to the list in `AllGameTests`. Results are in `fabric/build/gametest/junit.xml` and `neoforge/build/gametest/junit.xml`. To run only some of them, add `-PgametestFilter=<part of a test name>`.
+
+```powershell
+.\gradlew.bat --parallel --continue :fabric:runClientcheck :neoforge:runClientcheck
+```
+
+This starts a real client on each loader (two windows for about a minute), opens the skill tree with the Skill Book, clicks through every skill screen and fails if a step does not work. Screenshots are saved in `fabric/build/clientcheck/screenshots` (Japanese) and `neoforge/build/clientcheck/screenshots` (English).
 
 ## License
 

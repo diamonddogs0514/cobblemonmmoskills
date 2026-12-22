@@ -56,6 +56,17 @@ public final class Leaderboard {
             .reversed();
     }
 
+    /** The name of a player who may be offline. */
+    public static String playerName(net.minecraft.server.MinecraftServer server, java.util.UUID playerId) {
+        var online = server.getPlayerList().getPlayer(playerId);
+        if (online != null) {
+            return online.getGameProfile().getName();
+        }
+        var cache = server.getProfileCache();
+        return cache == null ? playerId.toString().substring(0, 8)
+            : cache.get(playerId).map(com.mojang.authlib.GameProfile::getName).orElse(playerId.toString().substring(0, 8));
+    }
+
     /** "1. ✪11 Name": the skill's badge on a skill tab, nothing on the others (their stars are in the lore). */
     public static Component entryName(int rank, String playerName, PlayerSkillProfile profile, int tabIndex) {
         MutableComponent name = Component.literal(rank + ". ").withStyle(ChatFormatting.GOLD);

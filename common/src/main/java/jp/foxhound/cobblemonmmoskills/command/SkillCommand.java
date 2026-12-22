@@ -8,9 +8,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import java.util.ArrayList;
 import java.util.List;
-import jp.foxhound.cobblemonmmoskills.network.LoadoutNetwork;
-import jp.foxhound.cobblemonmmoskills.gui.LotteryScreen;
-import jp.foxhound.cobblemonmmoskills.gui.SkillGuiBridge;
+import jp.foxhound.cobblemonmmoskills.network.SkillTreeNetwork;
 import jp.foxhound.cobblemonmmoskills.state.SkillPersistentState;
 import jp.foxhound.cobblemonmmoskills.skill.AbilityType;
 import jp.foxhound.cobblemonmmoskills.skill.ActiveAbilityTracker;
@@ -83,13 +81,6 @@ public final class SkillCommand {
                             context.getSource().getPlayerOrException(),
                             StringArgumentType.getString(context, "skill")
                         )))))
-            .then(Commands.literal("customscreen")
-                .then(Commands.argument("skill", StringArgumentType.word())
-                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(SKILL_SUGGESTIONS, builder))
-                    .executes(context -> openCustomScreen(
-                        context.getSource().getPlayerOrException(),
-                        StringArgumentType.getString(context, "skill")
-                    ))))
             .then(Commands.literal("lottery")
                 .then(Commands.argument("skill", StringArgumentType.word())
                     .suggests((context, builder) -> SharedSuggestionProvider.suggest(SKILL_SUGGESTIONS, builder))
@@ -332,7 +323,7 @@ public final class SkillCommand {
     }
 
     private static int openGui(ServerPlayer player) {
-        if (SkillGuiBridge.openMain(player)) {
+        if (SkillTreeNetwork.open(player)) {
             return 1;
         }
 
@@ -341,7 +332,7 @@ public final class SkillCommand {
     }
 
     private static int openLeaderboard(ServerPlayer player) {
-        if (!SkillGuiBridge.openLeaderboard(player, 0)) {
+        if (!SkillTreeNetwork.openRanking(player, 0)) {
             player.sendSystemMessage(Component.literal("GUI leaderboard is not available in this environment."));
         }
         return 1;
@@ -482,30 +473,12 @@ public final class SkillCommand {
         return 1;
     }
 
-    /** Proof of concept: the client-side loadout screen (needs the mod on the client too). */
-    private static int openCustomScreen(ServerPlayer player, String skillName) {
-        SkillType skillType = parseSkill(player.createCommandSourceStack(), skillName);
-        if (skillType == null) {
-            return 0;
-        }
-        if (!LoadoutNetwork.openCustomScreen(player, skillType)) {
-            player.sendSystemMessage(Component.translatable("gui.cobblemonmmoskills.proto.no_client").withStyle(ChatFormatting.RED));
-            return 0;
-        }
-        return 1;
-    }
-
     private static int openLottery(ServerPlayer player, String skillName) {
         SkillType skillType = parseSkill(player.createCommandSourceStack(), skillName);
         if (skillType == null) {
             return 0;
         }
-        LotteryScreen.open(player, skillType, () -> {
-            if (!SkillGuiBridge.openMain(player)) {
-                player.closeContainer();
-            }
-        });
-        return 1;
+        return SkillTreeNetwork.openLottery(player, skillType) ? 1 : 0;
     }
 
     private static int adminSetTickets(CommandSourceStack source, ServerPlayer target, String skillName, int tickets) {

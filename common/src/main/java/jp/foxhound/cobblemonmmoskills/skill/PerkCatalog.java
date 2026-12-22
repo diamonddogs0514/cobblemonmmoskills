@@ -2,7 +2,9 @@ package jp.foxhound.cobblemonmmoskills.skill;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
@@ -45,8 +47,52 @@ public final class PerkCatalog {
 
     public static Item skillIcon(SkillType skillType) {
         return switch (skillType) {
+            case MINING -> Items.DIAMOND_PICKAXE;
+            case WOODCUTTING -> Items.DIAMOND_AXE;
+            case EXCAVATION -> Items.DIAMOND_SHOVEL;
+            case ACROBATICS -> Items.FEATHER;
+            case FISHING -> Items.FISHING_ROD;
+            case SWORDS -> Items.DIAMOND_SWORD;
+            case AXES -> Items.IRON_AXE;
+            case UNARMED -> Items.LEATHER;
+            case ARCHERY -> Items.BOW;
+            case HERBALISM -> Items.WHEAT;
+            case ALCHEMY -> Items.POTION;
+            case REPAIR -> Items.ANVIL;
+            case SMELTING -> Items.FURNACE;
+            case TRAINING -> Items.EXPERIENCE_BOTTLE;
+            case CAPTURE -> Items.ENDER_PEARL;
+            case BREEDING -> Items.EGG;
             case ENCHANTING -> Items.ENCHANTING_TABLE;
             case RIDING -> Items.SADDLE;
+        };
+    }
+
+    /** The icon shown for a skill: a Cobblemon item where one fits better than a vanilla one. */
+    public static ResourceLocation skillIconId(SkillType skillType) {
+        String cobblemon = switch (skillType) {
+            case TRAINING -> "exp_share";
+            case CAPTURE -> "poke_ball";
+            case BREEDING -> "destiny_knot";
+            default -> null;
+        };
+        if (cobblemon != null) {
+            ResourceLocation id = ResourceLocation.fromNamespaceAndPath("cobblemon", cobblemon);
+            if (BuiltInRegistries.ITEM.containsKey(id)) {
+                return id;
+            }
+        }
+        return BuiltInRegistries.ITEM.getKey(skillIcon(skillType));
+    }
+
+    /** The original ability of a skill: a golden version of its tool. */
+    private static Item firstAbilityIcon(SkillType skillType) {
+        return switch (skillType) {
+            case MINING -> Items.GOLDEN_PICKAXE;
+            case WOODCUTTING, AXES -> Items.GOLDEN_AXE;
+            case EXCAVATION -> Items.GOLDEN_SHOVEL;
+            case SWORDS -> Items.GOLDEN_SWORD;
+            case UNARMED -> Items.GOLDEN_CARROT;
             default -> Items.BOOK;
         };
     }
@@ -54,26 +100,58 @@ public final class PerkCatalog {
     public static Item icon(SkillPerk perk) {
         if (perk instanceof AbilityType ability) {
             return switch (ability) {
+                case GROWTH_PULSE -> Items.BONE_MEAL;
+                case GREEN_TERRA -> Items.GOLDEN_HOE;
+                case COACHS_FOCUS -> Items.BELL;
+                case INTENSIVE_TRAINING -> Items.ENCHANTED_BOOK;
+                case BLACK_FLASH -> Items.LIGHTNING_ROD;
+                case IRON_GUARD -> Items.SHIELD;
                 case VEIN_SENSE -> Items.AMETHYST_SHARD;
                 case WIDE_BREAKER -> Items.NETHERITE_PICKAXE;
                 case EARTHMOVER -> Items.NETHERITE_SHOVEL;
-                case LEAP -> Items.RABBIT_FOOT;
+                case LEAP -> Items.SLIME_BALL;
                 case FEEDING_FRENZY -> Items.TROPICAL_FISH;
                 case BLADE_DANCE -> Items.NETHERITE_SWORD;
                 case WHIRLWIND -> Items.NETHERITE_AXE;
-                case COUNTER_STANCE -> Items.SHIELD;
+                case COUNTER_STANCE -> Items.TOTEM_OF_UNDYING;
                 case VOLLEY -> Items.SPECTRAL_ARROW;
-                case RAPID_BREW -> Items.BLAZE_POWDER;
-                case FIELD_REPAIR -> Items.ANVIL;
+                case RAPID_BREW -> Items.SUGAR;
+                case FIELD_REPAIR -> Items.SMITHING_TABLE;
                 case FLUX_MINING -> Items.FIRE_CHARGE;
                 case FOCUS_THROW -> Items.TARGET;
-                case INCUBATE -> Items.CAMPFIRE;
+                case INCUBATE -> Items.SNIFFER_EGG;
                 case INSIGHT -> Items.ENDER_EYE;
                 case ENDLESS_RIDE -> Items.GOLDEN_CARROT;
-                default -> Items.BOOK;
+                default -> firstAbilityIcon(ability.skillType());
             };
         }
         return switch ((PassiveType) perk) {
+            case MINING_DOUBLE_DROPS -> Items.RAW_IRON;
+            case HARVEST_LUMBER -> Items.OAK_LOG;
+            case ARCHAEOLOGY -> Items.BRUSH;
+            case ROLL -> Items.RABBIT_FOOT;
+            case TREASURE_HUNTER -> Items.CHEST;
+            case BLEED -> Items.REDSTONE;
+            case ARMOR_IMPACT -> Items.IRON_INGOT;
+            case GREEN_THUMB -> Items.WHEAT_SEEDS;
+            case DOUBLE_DROPS -> Items.WHEAT;
+            case FARMERS_DIET -> Items.APPLE;
+            case ALCHEMISTS_BOUNTY -> Items.GLOWSTONE_DUST;
+            case REPAIR_MASTERY -> Items.ANVIL;
+            case SECOND_SMELT -> Items.BLAST_FURNACE;
+            case MENTOR -> Items.EXPERIENCE_BOTTLE;
+            case BATTLE_BOND -> Items.GOLDEN_APPLE;
+            case SECOND_WIND -> Items.GLOWSTONE_DUST;
+            case STEADY_HAND -> Items.ENDER_EYE;
+            case BALL_SALVAGE -> Items.SNOWBALL;
+            case CRITICAL_EYE -> Items.SPYGLASS;
+            case IRON_ARM -> Items.SLIME_BALL;
+            case HEAVY_HANDS -> Items.IRON_INGOT;
+            case FLASH_INSIGHT -> Items.BLACK_DYE;
+            case DAZE -> Items.TIPPED_ARROW;
+            case WARM_NEST -> Items.CAMPFIRE;
+            case NURTURING -> Items.CAKE;
+            case PERFECT_POTENTIAL -> Items.NETHER_STAR;
             case STONE_COLLECTOR -> Items.AMETHYST_CLUSTER;
             case DEEP_MINER -> Items.DEEPSLATE;
             case FORESTER -> Items.OAK_SAPLING;
@@ -194,6 +272,45 @@ public final class PerkCatalog {
             case QUICK_RECOVERY -> v("refill", decimal(SkillTables.quickRecoverySeconds(level)));
             case RIDERS_BOND -> v("bond", String.format("%.0f", SkillTables.ridersBondBlocksPerFriendship(level)));
             default -> null;
+        };
+    }
+
+    /** What any perk does at a level, or null when the level changes nothing. */
+    public static Component levelValue(SkillPerk perk, int level) {
+        if (perk instanceof AbilityType ability) {
+            if (ability == AbilityType.GROWTH_PULSE) {
+                return v("growth", SkillTables.growthPulseRadius(level), SkillTables.growthPulseMaxTargets(level));
+            }
+            return ability.activationMode() == AbilityActivationMode.TIMED ? v("seconds", ability.durationSeconds(level)) : null;
+        }
+        PassiveType passive = (PassiveType) perk;
+        return switch (passive) {
+            case MINING_DOUBLE_DROPS, HARVEST_LUMBER -> chance(SkillTables.curve(level, 50.0));
+            case ARCHAEOLOGY -> v("orbs", percent(SkillTables.archaeologyRank(level) * 2.0), SkillTables.archaeologyRank(level));
+            case ROLL -> chance(SkillTables.acrobaticsRollChance(level));
+            case TREASURE_HUNTER -> chance(SkillTables.fishingTreasureHunterChance(level));
+            case BLEED -> v("chance_seconds", percent(SkillTables.swordsBleedChance(level)), SkillTables.swordsBleedSeconds(level));
+            case ARMOR_IMPACT -> v("chance_seconds", percent(SkillTables.axesArmorImpactChance(level)), SkillTables.axesArmorImpactSeconds(level));
+            case GREEN_THUMB -> v("replant", percent(SkillTables.herbalismGreenThumbChance(level)), percent(SkillTables.herbalismFreeReplantChance(level)));
+            case DOUBLE_DROPS -> chance(SkillTables.herbalismDoubleDropsChance(level));
+            case FARMERS_DIET -> v("nutrition", SkillTables.herbalismFarmersDietBonusNutrition(level));
+            case ALCHEMISTS_BOUNTY -> chance(SkillTables.alchemyPotionBountyChance(level));
+            case REPAIR_MASTERY -> v("refund", percent(SkillTables.repairMasteryChance(level)), SkillTables.repairMasteryRefundLevels(level, 3));
+            case SECOND_SMELT -> chance(SkillTables.smeltingSecondSmeltChance(level));
+            case MENTOR -> bonus(SkillTables.trainingBattleExperienceBonusPercent(level));
+            case BATTLE_BOND -> v("friendship", SkillTables.trainingBattleBondFriendshipBonus(level));
+            case SECOND_WIND -> chance(SkillTables.trainingSecondWindChance(level));
+            case STEADY_HAND -> bonus(SkillTables.captureCatchRateBonusPercent(level));
+            case BALL_SALVAGE -> chance(SkillTables.captureBallSalvageChance(level));
+            case CRITICAL_EYE -> chance(SkillTables.captureCriticalEyeChance(level));
+            case IRON_ARM -> chance(SkillTables.unarmedIronArmChance(level));
+            case HEAVY_HANDS -> v("damage", decimal(SkillTables.unarmedBaseDamageBonus(level)));
+            case FLASH_INSIGHT -> chance(SkillTables.unarmedBlackFlashChance(level));
+            case DAZE -> v("chance_seconds", percent(SkillTables.archeryDazeChance(level)), SkillTables.archeryDazeSeconds(level));
+            case WARM_NEST -> v("friendship", SkillTables.breedingWarmNestFriendshipBonus(level));
+            case NURTURING -> v("friendship", SkillTables.breedingEggFriendshipBonus(level));
+            case PERFECT_POTENTIAL -> chance(SkillTables.breedingPerfectPotentialChance(level));
+            default -> value(passive, level);
         };
     }
 

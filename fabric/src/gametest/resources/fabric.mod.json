@@ -7,6 +7,9 @@
   "entrypoints": {
     "fabric-gametest": [
       "jp.foxhound.cobblemonmmoskills.gametest.AllGameTests"
+    ],
+    "client": [
+      "jp.foxhound.cobblemonmmoskills.gametest.FabricClientCheck"
     ]
   },
   "depends": {

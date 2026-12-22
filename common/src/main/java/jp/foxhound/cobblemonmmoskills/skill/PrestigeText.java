@@ -30,6 +30,19 @@ public final class PrestigeText {
             .withStyle(ChatFormatting.GRAY);
     }
 
+    /** Level, XP, prestige and what the skill is about. */
+    public static List<Component> skillLines(PlayerSkillProfile profile, SkillType skillType) {
+        SkillProgress progress = profile.getProgress(skillType);
+        int next = SkillProgress.xpRequiredForNextLevel(progress.level());
+        return List.of(
+            Component.translatable("gui.cobblemonmmoskills.common.level", progress.level()).withStyle(ChatFormatting.YELLOW),
+            Component.literal(next <= 0 ? "XP MAX" : String.format("XP %.0f/%d", progress.xpIntoLevel(), next)).withStyle(ChatFormatting.GRAY),
+            starLine(profile.getPrestige(skillType)),
+            Component.empty(),
+            Component.translatable("gui.cobblemonmmoskills.overview." + skillType.name().toLowerCase()).withStyle(ChatFormatting.GRAY)
+        );
+    }
+
     /** Skill icons get the enchantment glint at the highest prestige. */
     public static boolean glows(int stars) {
         return stars >= PlayerSkillProfile.MAX_PRESTIGE;

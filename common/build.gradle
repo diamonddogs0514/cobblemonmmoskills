@@ -5,8 +5,6 @@ architectury {
 dependencies {
     compileOnly "net.fabricmc:sponge-mixin:0.15.5+mixin.0.8.7"
     modCompileOnly("com.cobblemon:mod:${rootProject.cobblemon_version}") { transitive = false }
-    modCompileOnly "eu.pb4:sgui:1.6.1+1.21.1"
-    modCompileOnly "dev.architectury:architectury:${rootProject.architectury_api_version}"
 }
 
 // Unit tests: formulas, lang files, perk tables and save-data migration (no Minecraft server needed).

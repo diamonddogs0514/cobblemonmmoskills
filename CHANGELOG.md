@@ -3,17 +3,20 @@
 ## 3.0.0
 
 ### Added
-- **Prestige.** At Lv.100 a skill can be prestiged (`/mmoskills prestige <skill>`, or from the GUI). This resets its level and gives one **lottery ticket** for that skill. Spend it on the lottery screen (from the skill menu, or `/mmoskills lottery <skill>`): a spinning reel unlocks one random passive or active ability you don't own yet, never a duplicate. Each star gives +1% skill XP, and at ★3 the skill gets a second passive slot. The cap is ★20, and every star has its own badge, colour and title.
+- **Prestige.** At Lv.100 a skill can be prestiged (`/mmoskills prestige <skill>`, or from the GUI). This resets its level and gives one **lottery ticket** for that skill. Spend it on the lottery screen (from the skill menu, or `/mmoskills lottery <skill>`): a Poke Ball shakes three times and unlocks one random passive or active ability you don't own yet, never a duplicate. Each star gives +1% skill XP, and at ★3 the skill gets a second passive slot. The cap is ★20, and every star has its own badge, colour and title.
 - Prestige leaderboard: `/mmoskills stats leaderboard`.
 - New skills: **Enchanting** (enchanting tables and anvil book merges) and **Riding** (riding Pokemon).
 - Every skill now has a base passive and a base active, plus a pool of abilities that prestige unlocks. There are more than 60 new passives and 16 new actives in all. Examples: Vein Sense, Wide Breaker, Earthmover, Fossil Hunter, Shiny Charm, Shiny Sense, Pokedex Hunter, Hidden Talent, Lucky Egg, Volley, Whirlwind, Counter Stance, Field Repair, Salvage, Flux Mining, Insight, Endless Ride.
-- One screen per skill: skill info, the equipped passives and active, every perk with a status band under it (green equipped, white can equip, red locked), and the activate, prestige, lottery and leaderboard buttons. Click a perk to equip or unequip it; with both passive slots full, click a passive and then the slot to replace. Click a locked perk to open the lottery; right-click any perk for its level roadmap. Locked perks always show as a barrier.
+- **Skill Book.** Right-click it to open the skill tree. Craft it from a book and an iron ingot, or take it from the Tools & Utilities creative tab.
+- **Pokedex-style screens** replace every chest menu (`/skills` opens them too). The skill tree has every skill on the left with its level and a Pokemon type colour; the selected skill's passives and actives are Poke Balls on the right: red (equipped), grey (can equip) or dark (locked, always with a barrier icon). Click a perk to equip or unequip it; with both passive slots full, click a passive and then the one to replace. Click a locked perk to open the lottery.
+- Right-click any perk for its **entry**: what it does and how strong it is at every fifth level. The **leaderboard** and the **prestige** confirmation have screens in the same style.
+- Perks of the same skill no longer share an icon.
 - Black Flash now strikes with lightning, and landing one gives Absorption, Resistance, Regeneration II and Fire Resistance for 5 minutes.
 - Riding: Stamina Saver raises the mount's Stamina ride stat, Quick Recovery fully refills the mount's stamina at regular intervals, and Endless Ride keeps stamina full while active.
 - Admin command `/mmoskills admin settickets <player> <skill> <tickets>`.
 - Every active ability shows how to activate it (in the GUI and in `/mmoskills stats <skill>`).
 - Debug command `/mmoskills admin unlockall <player> <skill|all>` unlocks every passive and active.
-- The ability detail screen has an "Activate ability" button that activates the selected ability from the menu.
+- The skill tree has an "Activate" button that activates the selected ability from the menu.
 - Sneak + right-click now activates abilities for a fishing rod (Fishing), bow or crossbow (Archery), Poke Ball (Capture), brewing stand (Alchemy), enchanting table (Enchanting) and anvil with an empty hand (Repair). Sneak + right-click with a pickaxe activates Smelting, and with an axe activates Axes (a plain right-click with an axe stays Woodcutting, so both can be used).
 - `/mmoskills typespecialist <type>` picks the type for the Type Specialist passive.
 - Optional **Cobblemon Economy Plus** integration: Prize Money and Bounty Hunter raise battle and capture rewards.

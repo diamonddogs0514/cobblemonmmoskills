@@ -20,7 +20,6 @@ configurations {
 
 dependencies {
     neoForge "net.neoforged:neoforge:${rootProject.neoforge_version}"
-    modImplementation "dev.architectury:architectury-neoforge:${rootProject.architectury_api_version}"
     modCompileOnly("com.cobblemon:mod:${rootProject.cobblemon_version}") { transitive = false }
     // Cobblemon 1.8.1 requires Kotlin for Forge 5.10 or newer.
     modImplementation("thedarkcolour:kotlinforforge-neoforge:5.10.0") {
@@ -58,10 +57,8 @@ processResources {
 jar {
     dependsOn project(':common').tasks.named('transformProductionNeoForge')
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from({
+    from {
         configurations.shadowBundle.collect { zipTree(it) }
-    }) {
-        exclude 'jp/foxhound/cobblemonmmoskills/gui/SkillGuiFactory*.class'
     }
     from(rootProject.file("LICENSE.txt")) {
         rename { "${it}_${rootProject.archives_base_name}" }
@@ -108,4 +105,37 @@ tasks.matching { it.name == 'runGametest' }.configureEach {
     // So a failed run cannot be mistaken for the previous one.
     def report = layout.buildDirectory.file("gametest/junit.xml").get().asFile
     doFirst { report.delete() }
+}
+
+// ---- Client check: a real client that opens the skill tree, clicks through it and saves screenshots (./gradlew :neoforge:runClientcheck). ----
+loom {
+    runs {
+        clientcheck {
+            client()
+            name "Client Check"
+            source sourceSets.gametest
+            vmArg "-Dcobblemonmmoskills.clientcheck=true"
+            runDir "build/clientcheck"
+        }
+    }
+}
+
+tasks.matching { it.name == 'runClientcheck' }.configureEach {
+    timeout = java.time.Duration.ofMinutes(4)
+    // The graphics driver can crash on exit, so result.txt decides, not the exit code.
+    ignoreExitValue = true
+    doLast {
+        def result = new File(layout.buildDirectory.dir("clientcheck").get().asFile, "result.txt")
+        def text = result.exists() ? result.text : "no result: the client did not get that far"
+        if (text != "OK") {
+            throw new GradleException("Client check: " + text)
+        }
+    }
+    def dir = layout.buildDirectory.dir("clientcheck").get().asFile
+    doFirst {
+        ['saves', 'screenshots', 'result.txt'].each { new File(dir, it).with { file -> file.directory ? file.deleteDir() : file.delete() } }
+        dir.mkdirs()
+        new File(dir, 'options.txt').text = ['version:3955', 'lang:en_us', 'guiScale:2', 'onboardAccessibility:false', 'tutorialStep:none',
+            'pauseOnLostFocus:false', 'soundCategory_master:0.0', 'narrator:0'].join('\n') + '\n'
+    }
 }

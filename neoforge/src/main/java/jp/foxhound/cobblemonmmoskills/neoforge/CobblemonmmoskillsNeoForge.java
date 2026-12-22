@@ -2,8 +2,6 @@ package jp.foxhound.cobblemonmmoskills.neoforge;
 
 import jp.foxhound.cobblemonmmoskills.Cobblemonmmoskills;
 import jp.foxhound.cobblemonmmoskills.command.SkillCommand;
-import jp.foxhound.cobblemonmmoskills.gui.SkillGuiBridge;
-import jp.foxhound.cobblemonmmoskills.neoforge.gui.NeoForgeSkillGuiFactory;
 import jp.foxhound.cobblemonmmoskills.skill.SkillManager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
@@ -26,12 +24,7 @@ import net.neoforged.fml.common.Mod;
 @Mod(Cobblemonmmoskills.MOD_ID)
 public final class CobblemonmmoskillsNeoForge {
     public CobblemonmmoskillsNeoForge(IEventBus modBus) {
-        SkillGuiBridge.register(NeoForgeSkillGuiFactory::openMain, NeoForgeSkillGuiFactory::openLeaderboard);
-        SkillGuiBridge.registerRoadmaps(NeoForgeSkillGuiFactory::openPassiveRoadmap, NeoForgeSkillGuiFactory::openActiveRoadmap);
-        jp.foxhound.cobblemonmmoskills.network.LoadoutNetwork.init();
-        if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
-            jp.foxhound.cobblemonmmoskills.clientui.LoadoutClient.init();
-        }
+        NeoForgeRegistration.init(modBus, net.neoforged.fml.loading.FMLEnvironment.dist.isClient());
 
         modBus.addListener(this::onCommonSetup);
 

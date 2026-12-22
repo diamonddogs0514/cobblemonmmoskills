@@ -5,26 +5,39 @@ import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.manager;
 import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.player;
 import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.profile;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.brigadier.CommandDispatcher;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import jp.foxhound.cobblemonmmoskills.network.SkillTreeNetwork;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Items;
 
-/** Every GUI screen and the player commands open without throwing, at several progress states. */
+/** What the skill screens are sent, at several progress states, and the player commands. */
 public class UiGameTests {
     private static final String EMPTY = TestSupport.EMPTY;
 
     @GameTest(template = EMPTY, timeoutTicks = 200)
-    public void everyGuiScreenOpensForANewPlayer(GameTestHelper helper) {
-        ServerPlayer player = player(helper);
-        openEverything(helper, player);
+    public void everyScreenIsTranslatedForANewPlayer(GameTestHelper helper) {
+        checkEverything(helper, player(helper));
         helper.succeed();
     }
 
     @GameTest(template = EMPTY, timeoutTicks = 200)
-    public void everyGuiScreenOpensForAVeteran(GameTestHelper helper) {
+    public void everyScreenIsTranslatedForAVeteran(GameTestHelper helper) {
         ServerPlayer player = player(helper);
         PlayerSkillProfile profile = profile(player);
         for (SkillType skill : SkillType.values()) {
@@ -39,43 +52,80 @@ public class UiGameTests {
             profile.unlock(ability);
             manager().selectActiveAbility(player, ability);
         }
-        openEverything(helper, player);
+        checkEverything(helper, player);
         helper.succeed();
     }
 
-    @GameTest(template = EMPTY)
-    public void lotteryScreenSpinsAndRevealsThePerk(GameTestHelper helper) {
-        ServerPlayer player = player(helper);
-        manager().setTickets(player, SkillType.MINING, 1);
-        int lockedBefore = profile(player).lockedPerks(SkillType.MINING).size();
-        jp.foxhound.cobblemonmmoskills.gui.LotteryScreen.open(player, SkillType.MINING, player::closeContainer);
-        var menu = player.containerMenu;
-        helper.assertTrue(menu.getSlot(40).getItem().is(net.minecraft.world.item.Items.NETHER_STAR), "no draw button with a ticket");
-        assertEveryTextIsTranslated(helper, menu);
+    /** Collects every text of every screen and checks its keys and number of arguments against both languages. */
+    private static void checkEverything(GameTestHelper helper, ServerPlayer player) {
+        List<Component> texts = new ArrayList<>();
+        for (SkillType skill : SkillType.values()) {
+            var tree = SkillTreeNetwork.snapshot(player, skill, SkillTreeNetwork.View.TREE);
+            texts.addAll(tree.prestigeInfo());
+            tree.skills().forEach(entry -> {
+                texts.add(entry.name());
+                texts.addAll(entry.details());
+            });
+            tree.perks().forEach(perk -> {
+                texts.add(perk.name());
+                texts.addAll(perk.details());
+            });
+            SkillTreeNetwork.open(player, skill); // must not throw; the client check covers what arrives
+            SkillTreeNetwork.openLottery(player, skill); // must not throw; the client check covers what arrives
+        }
+        for (int tab = 0; tab < Leaderboard.TAB_COUNT; tab++) {
+            SkillTreeNetwork.ranking(player, tab).rows().forEach(row -> texts.addAll(row.details()));
+            SkillTreeNetwork.openRanking(player, tab); // must not throw; the client check covers what arrives
+        }
+        List<SkillPerk> perks = new ArrayList<>(List.of(PassiveType.values()));
+        perks.addAll(List.of(AbilityType.values()));
+        for (SkillPerk perk : perks) {
+            texts.add(PerkCatalog.description(perk));
+            for (int level = 0; level <= SkillProgress.MAX_LEVEL; level += 5) {
+                Component value = PerkCatalog.levelValue(perk, level);
+                if (value != null) {
+                    texts.add(value);
+                }
+            }
+        }
+        Set<String> problems = new TreeSet<>();
+        for (String language : new String[] {"en_us", "ja_jp"}) {
+            JsonObject known = language(language);
+            texts.forEach(text -> collectProblems(text, known, language, problems));
+        }
+        helper.assertTrue(problems.isEmpty(), "bad texts: " + problems);
+    }
 
-        menu.clicked(40, 0, net.minecraft.world.inventory.ClickType.PICKUP, player);
-        helper.assertTrue(profile(player).getTickets(SkillType.MINING) == 0, "the ticket was not used");
-        helper.assertTrue(profile(player).lockedPerks(SkillType.MINING).size() == lockedBefore - 1, "nothing was unlocked");
-        helper.assertTrue(menu.getSlot(40).getItem().is(net.minecraft.world.item.Items.CLOCK), "the reel is not spinning");
-        menu.clicked(40, 0, net.minecraft.world.inventory.ClickType.PICKUP, player);
-        helper.assertTrue(profile(player).getTickets(SkillType.MINING) == 0, "clicked twice while spinning");
+    private static JsonObject language(String name) {
+        try (var in = SkillType.class.getClassLoader().getResourceAsStream("assets/cobblemonmmoskills/lang/" + name + ".json")) {
+            return JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
 
-        for (int tick = 0; tick < 400; tick++) {
-            menu.broadcastChanges();
+    private static void collectProblems(Component text, JsonObject known, String language, Set<String> problems) {
+        if (text.getContents() instanceof TranslatableContents translatable) {
+            String key = translatable.getKey();
+            if (key.contains("cobblemonmmoskills")) {
+                if (!known.has(key)) {
+                    problems.add(language + " lacks " + key);
+                } else {
+                    // Minecraft shows the raw pattern when an argument is missing or the format is not %s.
+                    String pattern = known.get(key).getAsString().replace("%%", "");
+                    int wanted = pattern.split("%(\\d+\\$)?s", -1).length - 1;
+                    if (wanted > translatable.getArgs().length || pattern.replaceAll("%(\\d+\\$)?[sd]", "").contains("%")) {
+                        problems.add(language + " " + key + ": " + pattern + " with " + translatable.getArgs().length + " arguments");
+                    }
+                }
+            }
+            for (Object arg : translatable.getArgs()) {
+                if (arg instanceof Component component) {
+                    collectProblems(component, known, language, problems);
+                }
+            }
         }
-        helper.assertTrue(!menu.getSlot(40).getItem().is(net.minecraft.world.item.Items.CLOCK), "the reel never stopped");
-        var prize = menu.getSlot(22).getItem();
-        boolean matches = false;
-        for (SkillPerk perk : PerkCatalog.passives(SkillType.MINING)) {
-            matches |= profile(player).isUnlocked(perk) && !perk.isBase() && prize.is(PerkCatalog.icon(perk));
-        }
-        for (SkillPerk perk : PerkCatalog.abilities(SkillType.MINING)) {
-            matches |= profile(player).isUnlocked(perk) && !perk.isBase() && prize.is(PerkCatalog.icon(perk));
-        }
-        helper.assertTrue(matches, "the reel stopped on something other than the unlocked perk: " + prize);
-        assertEveryTextIsTranslated(helper, menu);
-        player.closeContainer();
-        helper.succeed();
+        text.getSiblings().forEach(sibling -> collectProblems(sibling, known, language, problems));
     }
 
     @GameTest(template = EMPTY)
@@ -94,164 +144,18 @@ public class UiGameTests {
         helper.succeed();
     }
 
-    /** Every mod translation key used by item names and lore in the menu exists in en_us.json. */
-    private static void assertEveryTextIsTranslated(GameTestHelper helper, net.minecraft.world.inventory.AbstractContainerMenu menu) {
-        java.util.Set<String> known;
-        try (var in = SkillType.class.getClassLoader().getResourceAsStream("assets/cobblemonmmoskills/lang/en_us.json")) {
-            known = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))
-                .getAsJsonObject().keySet();
-        } catch (java.io.IOException error) {
-            throw new IllegalStateException(error);
-        }
-        java.util.Set<String> missing = new java.util.TreeSet<>();
-        for (int slot = 0; slot < 54; slot++) {
-            var stack = menu.getSlot(slot).getItem();
-            java.util.List<net.minecraft.network.chat.Component> texts = new java.util.ArrayList<>();
-            texts.add(stack.get(net.minecraft.core.component.DataComponents.ITEM_NAME));
-            texts.add(stack.get(net.minecraft.core.component.DataComponents.CUSTOM_NAME));
-            var lore = stack.get(net.minecraft.core.component.DataComponents.LORE);
-            if (lore != null) {
-                texts.addAll(lore.lines());
-            }
-            for (var text : texts) {
-                collectMissingKeys(text, known, missing);
-            }
-        }
-        helper.assertTrue(missing.isEmpty(), "untranslated keys in " + menu.getClass().getSimpleName() + ": " + missing);
-    }
-
-    private static void collectMissingKeys(net.minecraft.network.chat.Component text, java.util.Set<String> known, java.util.Set<String> missing) {
-        if (text == null) {
-            return;
-        }
-        if (text.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents translatable) {
-            if (translatable.getKey().contains("cobblemonmmoskills") && !known.contains(translatable.getKey())) {
-                missing.add(translatable.getKey());
-            }
-            for (Object arg : translatable.getArgs()) {
-                if (arg instanceof net.minecraft.network.chat.Component component) {
-                    collectMissingKeys(component, known, missing);
-                }
-            }
-        }
-        for (var sibling : text.getSiblings()) {
-            collectMissingKeys(sibling, known, missing);
-        }
-    }
-
-    @GameTest(template = EMPTY, timeoutTicks = 200)
-    public void skillScreenEquipsSwapsAndIsTranslated(GameTestHelper helper) {
-        ServerPlayer player = player(helper);
-        setLevelForAll(player);
-        SkillType skill = SkillType.MINING;
-        for (SkillPerk perk : PerkCatalog.passives(skill)) {
-            profile(player).unlock(perk);
-        }
-        manager().setPrestige(player, skill, PlayerSkillProfile.SECOND_PASSIVE_SLOT_PRESTIGE);
-        for (PassiveType passive : List.copyOf(manager().getSelectedPassives(player, skill))) {
-            manager().unequipPassive(player, passive);
-        }
-        var views = jp.foxhound.cobblemonmmoskills.gui.PerkView.passives(player, skill);
-        int[] slots = jp.foxhound.cobblemonmmoskills.gui.SkillScreen.rowSlots(1, views.size());
-        PassiveType first = (PassiveType) views.get(0).perk();
-        PassiveType second = (PassiveType) views.get(1).perk();
-        PassiveType third = (PassiveType) views.get(2).perk();
-        var pickup = net.minecraft.world.inventory.ClickType.PICKUP;
-
-        GameTestPlatform.openDetail(player, skill);
-        assertEveryTextIsTranslated(helper, player.containerMenu);
-        helper.assertTrue(player.containerMenu.getSlot(2).getItem().is(net.minecraft.world.item.Items.LIGHT_GRAY_STAINED_GLASS_PANE), "slot 1 is not empty");
-        player.containerMenu.clicked(slots[0], 0, pickup, player);
-        player.containerMenu.clicked(slots[1] + 9, 0, pickup, player); // the status pane works too
-        helper.assertTrue(manager().getSelectedPassives(player, skill).equals(List.of(first, second)), "equip failed: " + manager().getSelectedPassives(player, skill));
-        helper.assertTrue(player.containerMenu.getSlot(slots[0] + 9).getItem().is(net.minecraft.world.item.Items.LIME_STAINED_GLASS_PANE), "no green band under the equipped passive");
-
-        // Full: clicking a third starts a swap; clicking elsewhere cancels it.
-        player.containerMenu.clicked(slots[2], 0, pickup, player);
-        helper.assertTrue(player.containerMenu.getSlot(slots[2] + 9).getItem().is(net.minecraft.world.item.Items.YELLOW_STAINED_GLASS_PANE), "no swap marker under the passive being swapped in");
-        assertEveryTextIsTranslated(helper, player.containerMenu);
-        player.containerMenu.clicked(53, 0, pickup, player);
-        helper.assertTrue(player.containerMenu.getSlot(slots[2] + 9).getItem().is(net.minecraft.world.item.Items.WHITE_STAINED_GLASS_PANE), "the swap was not cancelled");
-        helper.assertTrue(manager().getSelectedPassives(player, skill).equals(List.of(first, second)), "cancel changed the loadout");
-
-        // Swap the first slot for the third passive.
-        player.containerMenu.clicked(slots[2], 0, pickup, player);
-        player.containerMenu.clicked(2, 0, pickup, player);
-        List<PassiveType> after = manager().getSelectedPassives(player, skill);
-        helper.assertTrue(after.size() == 2 && after.contains(second) && after.contains(third) && !after.contains(first), "swap failed: " + after);
-
-        // Clicking an equipped one unequips it.
-        player.containerMenu.clicked(2, 0, pickup, player);
-        helper.assertTrue(manager().getSelectedPassives(player, skill).size() == 1, "unequip from the top row failed");
-
-        for (SkillType each : SkillType.values()) {
-            GameTestPlatform.openDetail(player, each);
-            assertEveryTextIsTranslated(helper, player.containerMenu);
-        }
-        player.closeContainer();
-        helper.succeed();
-    }
-
     /** A new player owns only the base perks: every other passive and active shows as a barrier, in every skill. */
     @GameTest(template = EMPTY)
     public void lockedPerksShowAsBarriersInEverySkill(GameTestHelper helper) {
         ServerPlayer player = player(helper);
+        var barrier = BuiltInRegistries.ITEM.getKey(Items.BARRIER);
         for (SkillType skill : SkillType.values()) {
-            GameTestPlatform.openDetail(player, skill);
-            checkIcons(helper, player, skill, jp.foxhound.cobblemonmmoskills.gui.PerkView.passives(player, skill), 1);
-            checkIcons(helper, player, skill, jp.foxhound.cobblemonmmoskills.gui.PerkView.actives(player, skill), 3);
+            for (var perk : SkillTreeNetwork.snapshot(player, skill, SkillTreeNetwork.View.TREE).perks()) {
+                helper.assertTrue(perk.unlocked() == perk.base(), skill + " " + perk.id() + ": unlocked=" + perk.unlocked());
+                helper.assertTrue(perk.icon().equals(barrier) != perk.unlocked(), skill + " " + perk.id() + " has the icon " + perk.icon());
+            }
         }
-        player.closeContainer();
         helper.succeed();
-    }
-
-    private static void checkIcons(GameTestHelper helper, ServerPlayer player, SkillType skill,
-                                   List<jp.foxhound.cobblemonmmoskills.gui.PerkView> views, int row) {
-        int[] slots = jp.foxhound.cobblemonmmoskills.gui.SkillScreen.rowSlots(row, views.size());
-        for (int i = 0; i < slots.length; i++) {
-            var view = views.get(i);
-            boolean barrier = player.containerMenu.getSlot(slots[i]).getItem().is(net.minecraft.world.item.Items.BARRIER);
-            helper.assertTrue(barrier != view.unlocked(), skill + " " + view.perk() + ": unlocked=" + view.unlocked() + ", barrier=" + barrier);
-        }
-    }
-
-    private static void setLevelForAll(ServerPlayer player) {
-        for (SkillType skill : SkillType.values()) {
-            profile(player).getProgress(skill).setLevel(300);
-        }
-    }
-
-    private static void openEverything(GameTestHelper helper, ServerPlayer player) {
-        StringBuilder failures = new StringBuilder();
-        run(failures, "main", () -> GameTestPlatform.openMain(player));
-        for (int tab = 0; tab <= SkillType.values().length; tab++) {
-            int index = tab;
-            run(failures, "leaderboard " + tab, () -> GameTestPlatform.openLeaderboard(player, index));
-        }
-        for (SkillType skill : SkillType.values()) {
-            run(failures, "detail " + skill, () -> GameTestPlatform.openDetail(player, skill));
-            run(failures, "prestige " + skill, () -> GameTestPlatform.openPrestigeConfirm(player, skill));
-            run(failures, "loadout " + skill, () -> GameTestPlatform.openLoadout(player, skill));
-            run(failures, "lottery " + skill, () -> jp.foxhound.cobblemonmmoskills.gui.LotteryScreen.open(player, skill, () -> GameTestPlatform.openLoadout(player, skill)));
-            run(failures, "passive roadmap " + skill, () -> GameTestPlatform.openPassiveRoadmap(player, skill, 0));
-            run(failures, "active roadmap " + skill, () -> GameTestPlatform.openActiveRoadmap(player, skill, 0));
-        }
-        for (PassiveType passive : PassiveType.values()) {
-            run(failures, "roadmap " + passive, () -> GameTestPlatform.openPassiveRoadmap(player, passive, 0));
-        }
-        for (AbilityType ability : AbilityType.values()) {
-            run(failures, "roadmap " + ability, () -> GameTestPlatform.openActiveRoadmap(player, ability, 0));
-        }
-        player.closeContainer();
-        helper.assertTrue(failures.isEmpty(), failures.toString());
-    }
-
-    private static void run(StringBuilder failures, String what, Runnable action) {
-        try {
-            action.run();
-        } catch (Throwable error) {
-            failures.append(what).append(": ").append(error).append('\n');
-        }
     }
 
     @GameTest(template = EMPTY, timeoutTicks = 200)

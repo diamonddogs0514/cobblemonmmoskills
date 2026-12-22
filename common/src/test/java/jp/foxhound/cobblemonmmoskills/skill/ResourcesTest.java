@@ -136,7 +136,7 @@ class ResourcesTest {
         Set<String> missing = new TreeSet<>(used);
         missing.removeAll(english.keySet());
         assertTrue(missing.isEmpty(), "keys used in code but missing from en_us: " + missing);
-        assertTrue(used.size() > 300, "the key scan found suspiciously few keys: " + used.size());
+        assertTrue(used.size() > 200, "the key scan found suspiciously few keys: " + used.size());
     }
 
     private static List<Path> sources() throws IOException {
