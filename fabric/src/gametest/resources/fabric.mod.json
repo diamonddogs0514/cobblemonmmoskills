@@ -8,6 +8,7 @@
     "fabric-gametest": [
       "jp.foxhound.cobblemonmmoskills.skill.MixinGameTests",
       "jp.foxhound.cobblemonmmoskills.skill.PerkGameTests",
+      "jp.foxhound.cobblemonmmoskills.skill.RidingGameTests",
       "jp.foxhound.cobblemonmmoskills.skill.UiGameTests"
     ]
   },

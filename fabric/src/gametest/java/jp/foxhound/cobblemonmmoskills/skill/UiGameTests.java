@@ -193,6 +193,29 @@ public class UiGameTests {
         helper.succeed();
     }
 
+    /** A new player owns only the base perks: every other passive and active shows as a barrier, in every skill. */
+    @GameTest(template = EMPTY)
+    public void lockedPerksShowAsBarriersInEverySkill(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        for (SkillType skill : SkillType.values()) {
+            SkillGuiFactory.openDetail(player, skill);
+            checkIcons(helper, player, skill, jp.foxhound.cobblemonmmoskills.gui.PerkView.passives(player, skill), 1);
+            checkIcons(helper, player, skill, jp.foxhound.cobblemonmmoskills.gui.PerkView.actives(player, skill), 3);
+        }
+        player.closeContainer();
+        helper.succeed();
+    }
+
+    private static void checkIcons(GameTestHelper helper, ServerPlayer player, SkillType skill,
+                                   List<jp.foxhound.cobblemonmmoskills.gui.PerkView> views, int row) {
+        int[] slots = jp.foxhound.cobblemonmmoskills.gui.SkillScreen.rowSlots(row, views.size());
+        for (int i = 0; i < slots.length; i++) {
+            var view = views.get(i);
+            boolean barrier = player.containerMenu.getSlot(slots[i]).getItem().is(net.minecraft.world.item.Items.BARRIER);
+            helper.assertTrue(barrier != view.unlocked(), skill + " " + view.perk() + ": unlocked=" + view.unlocked() + ", barrier=" + barrier);
+        }
+    }
+
     private static void setLevelForAll(ServerPlayer player) {
         for (SkillType skill : SkillType.values()) {
             profile(player).getProgress(skill).setLevel(300);
