@@ -1,11 +1,14 @@
 package jp.foxhound.cobblemonmmoskills.integration
 
+import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.api.Priority
 import com.cobblemon.mod.common.api.events.CobblemonEvents
 import com.cobblemon.mod.common.api.events.pokemon.CollectEggEvent
 import com.cobblemon.mod.common.api.events.pokemon.HatchEggEvent
 import com.cobblemon.mod.common.api.pokemon.stats.Stats
 import com.cobblemon.mod.common.pokemon.IVs
+import com.cobblemon.mod.common.pokemon.properties.HiddenAbilityProperty
+import jp.foxhound.cobblemonmmoskills.skill.AbilityType
 import jp.foxhound.cobblemonmmoskills.skill.Messages
 import jp.foxhound.cobblemonmmoskills.skill.SkillManager
 import jp.foxhound.cobblemonmmoskills.skill.PassiveType
@@ -44,11 +47,33 @@ object CobblemonBreedingEvents {
         val manager = SkillManager.getInstance()
         applyHatchFriendshipBonus(manager, event)
 
-        val level = manager.awardSkillXp(
-            event.player,
-            SkillType.BREEDING,
-            SkillTables.breedingSkillXpFromEggHatched(event.pokemon.species.eggCycles)
-        )
+        val incubate = manager.activeAbilities.isActive(event.player, AbilityType.INCUBATE)
+        val hatchXp = SkillTables.breedingSkillXpFromEggHatched(event.pokemon.species.eggCycles) * if (incubate) 2.0 else 1.0
+        val level = manager.awardSkillXp(event.player, SkillType.BREEDING, hatchXp)
+
+        if (incubate) {
+            val bonus = SkillTables.incubateIvBonus(level)
+            Stats.PERMANENT.forEach { stat ->
+                val current = event.pokemon.ivs[stat] ?: 0
+                event.pokemon.setIV(stat, (current + bonus).coerceAtMost(IVs.MAX_VALUE))
+            }
+            event.player.sendSystemMessage(Messages.of("breeding.incubate", bonus))
+        }
+
+        if (manager.isPassiveEquipped(event.player, PassiveType.HIDDEN_TALENT)
+            && event.player.random.nextDouble() * 100.0 < SkillTables.hiddenTalentChance(level)) {
+            HiddenAbilityProperty(true).apply(event.pokemon)
+            event.player.sendSystemMessage(Messages.of("breeding.hidden_talent", event.pokemon.species.translatedName))
+        }
+
+        if (manager.isPassiveEquipped(event.player, PassiveType.LUCKY_EGG)) {
+            val levels = SkillTables.luckyEggLevels(level)
+            val target = (event.pokemon.level + levels).coerceAtMost(Cobblemon.config.maxPokemonLevel)
+            if (target > event.pokemon.level) {
+                event.pokemon.level = target
+                event.player.sendSystemMessage(Messages.of("breeding.lucky_egg", event.pokemon.species.translatedName, target))
+            }
+        }
 
         if (!manager.isPassiveEquipped(event.player, PassiveType.PERFECT_POTENTIAL)) {
             return

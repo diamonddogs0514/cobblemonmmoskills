@@ -6,6 +6,7 @@ import jp.foxhound.cobblemonmmoskills.skill.SkillTables;
 import jp.foxhound.cobblemonmmoskills.skill.SkillTags;
 import jp.foxhound.cobblemonmmoskills.skill.SkillType;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -24,20 +25,15 @@ public abstract class ItemStackFoodMixin {
         }
 
         ItemStack consumed = (ItemStack) (Object) this;
-        if (!consumed.is(SkillTags.PLANT_FOODS)) {
-            return;
-        }
-
         SkillManager manager = SkillManager.getInstance();
-        if (!manager.isPassiveEquipped(player, PassiveType.FARMERS_DIET)) {
-            return;
+        int bonusNutrition = 0;
+        if (consumed.is(SkillTags.PLANT_FOODS) && manager.isPassiveEquipped(player, PassiveType.FARMERS_DIET)) {
+            int herbalismLevel = manager.getProfile(player).getProgress(SkillType.HERBALISM).level();
+            bonusNutrition = SkillTables.herbalismFarmersDietBonusNutrition(herbalismLevel);
+        } else if (consumed.is(ItemTags.FISHES) && manager.isPassiveEquipped(player, PassiveType.FISHERMANS_DIET)) {
+            int fishingLevel = manager.getProfile(player).getProgress(SkillType.FISHING).level();
+            bonusNutrition = SkillTables.fishermansDietBonusNutrition(fishingLevel);
         }
-
-        int herbalismLevel = manager
-            .getProfile(player)
-            .getProgress(SkillType.HERBALISM)
-            .level();
-        int bonusNutrition = SkillTables.herbalismFarmersDietBonusNutrition(herbalismLevel);
         if (bonusNutrition > 0) {
             player.getFoodData().eat(bonusNutrition, 0.3F);
         }

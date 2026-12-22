@@ -6,5 +6,6 @@ public class CobblemonmmoskillsClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        jp.foxhound.cobblemonmmoskills.clientui.LoadoutClient.init();
     }
 }

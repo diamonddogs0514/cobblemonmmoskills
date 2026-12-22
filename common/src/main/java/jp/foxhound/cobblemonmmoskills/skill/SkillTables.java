@@ -371,8 +371,33 @@ public final class SkillTables {
         return 0;
     }
 
+    /**
+     * The shared growth curve for chances and multipliers: rises quickly and reaches {@code maximum} at Lv.300,
+     * then keeps creeping up to 120% of it at Lv.1000. Durations do not use this; they keep growing.
+     */
+    public static double curve(int level, double maximum) {
+        if (level <= 0) {
+            return 0.0;
+        }
+        int capped = Math.min(SkillProgress.MAX_LEVEL, level);
+        if (capped <= CURVE_PEAK_LEVEL) {
+            return maximum * Math.pow((double) capped / CURVE_PEAK_LEVEL, CURVE_EXPONENT);
+        }
+        double overflow = (double) (capped - CURVE_PEAK_LEVEL) / (SkillProgress.MAX_LEVEL - CURVE_PEAK_LEVEL);
+        return maximum * (1.0 + CURVE_OVERFLOW_BONUS * overflow);
+    }
+
+    private static final int CURVE_PEAK_LEVEL = 300;
+    private static final double CURVE_EXPONENT = 0.6;
+    private static final double CURVE_OVERFLOW_BONUS = 0.2;
+
+    /** Whole-number version of {@link #curve}: {@code minimum} at Lv.0, {@code maximum} at Lv.300. */
+    public static int curveInt(int level, int minimum, int maximum) {
+        return minimum + (int) Math.floor(curve(level, maximum - minimum) + 1.0E-9);
+    }
+
     public static double acrobaticsRollChance(int level) {
-        return Math.min(25.0, level * 0.25);
+        return curve(level, 25.0);
     }
 
     public static double acrobaticsSkillXp(float damageTaken) {
@@ -380,7 +405,7 @@ public final class SkillTables {
     }
 
     public static double fishingTreasureHunterChance(int level) {
-        return Math.min(20.0, level * 0.20);
+        return curve(level, 20.0);
     }
 
     public static double fishingSkillXp(int fishCaughtDelta) {
@@ -388,7 +413,7 @@ public final class SkillTables {
     }
 
     public static double swordsBleedChance(int level) {
-        return Math.min(30.0, level * 0.30);
+        return curve(level, 30.0);
     }
 
     public static int swordsBleedSeconds(int level) {
@@ -401,40 +426,31 @@ public final class SkillTables {
     }
 
     public static double herbalismGreenThumbChance(int level) {
-        return Math.min(50.0, steppedLevel(level) * 0.05);
+        return curve(level, 50.0);
     }
 
     public static double herbalismFreeReplantChance(int level) {
-        return Math.min(50.0, steppedLevel(level) * 0.05);
+        return curve(level, 50.0);
     }
 
     public static double herbalismDoubleDropsChance(int level) {
-        return scaledFromUnlock(level, PassiveType.DOUBLE_DROPS.unlockLevel(), 25.0);
+        return curve(level, 25.0);
     }
 
     public static int herbalismFarmersDietBonusNutrition(int level) {
-        if (!PassiveType.FARMERS_DIET.isUnlocked(level)) {
-            return 0;
-        }
-        return Math.min(4, 1 + (steppedLevel(level) - PassiveType.FARMERS_DIET.unlockLevel()) / 250);
+        return Math.min(5, curveInt(level, 1, 4));
     }
 
     public static int growthPulseRadius(int level) {
-        if (level < AbilityType.GROWTH_PULSE.unlockLevel()) {
-            return 0;
-        }
-        return Math.min(6, 2 + (level - AbilityType.GROWTH_PULSE.unlockLevel()) / 200);
+        return Math.min(6, curveInt(level, 2, 6));
     }
 
     public static int growthPulseMaxTargets(int level) {
-        if (level < AbilityType.GROWTH_PULSE.unlockLevel()) {
-            return 0;
-        }
-        return 8 + steppedLevel(level) / 5;
+        return 8 + Math.max(0, level) / 5;
     }
 
     public static double axesArmorImpactChance(int level) {
-        return Math.min(35.0, level * 0.35);
+        return curve(level, 35.0);
     }
 
     public static int axesArmorImpactSeconds(int level) {
@@ -447,15 +463,15 @@ public final class SkillTables {
     }
 
     public static double unarmedIronArmChance(int level) {
-        return scaledFromUnlock(level, PassiveType.IRON_ARM.unlockLevel(), 30.0);
+        return curve(level, 30.0);
     }
 
     public static double unarmedBaseDamageBonus(int level) {
-        return scaledFromUnlock(level, PassiveType.HEAVY_HANDS.unlockLevel(), 4.0);
+        return curve(level, 4.0);
     }
 
     public static double unarmedBlackFlashChance(int level) {
-        return scaledFromUnlock(level, PassiveType.FLASH_INSIGHT.unlockLevel(), 5.0);
+        return curve(level, 5.0);
     }
 
     public static double unarmedSkillXp(float damageDealt, boolean kill) {
@@ -464,7 +480,7 @@ public final class SkillTables {
     }
 
     public static double archeryDazeChance(int level) {
-        return Math.min(25.0, level * 0.25);
+        return curve(level, 25.0);
     }
 
     public static int archeryDazeSeconds(int level) {
@@ -480,7 +496,7 @@ public final class SkillTables {
     }
 
     public static double alchemyPotionBountyChance(int level) {
-        return Math.min(25.0, level * 0.25);
+        return curve(level, 25.0);
     }
 
     public static double alchemySkillXp(ItemStack brewedStack) {
@@ -494,7 +510,7 @@ public final class SkillTables {
     }
 
     public static double repairMasteryChance(int level) {
-        return Math.min(25.0, level * 0.25);
+        return curve(level, 25.0);
     }
 
     public static int repairMasteryRefundLevels(int level, int repairCost) {
@@ -510,7 +526,7 @@ public final class SkillTables {
     }
 
     public static double smeltingSecondSmeltChance(int level) {
-        return Math.min(30.0, level * 0.30);
+        return curve(level, 30.0);
     }
 
     public static double smeltingSkillXp(ItemStack outputStack) {
@@ -518,7 +534,7 @@ public final class SkillTables {
     }
 
     public static double trainingBattleExperienceBonusPercent(int level) {
-        return Math.min(15.0, steppedLevel(level) * 0.015);
+        return curve(level, 15.0);
     }
 
     public static int trainingBattleExperienceBonusAmount(int level, int baseExperience) {
@@ -538,18 +554,15 @@ public final class SkillTables {
     }
 
     public static int trainingBattleBondFriendshipBonus(int level) {
-        if (!PassiveType.BATTLE_BOND.isUnlocked(level)) {
-            return 0;
-        }
-        return Math.min(10, 1 + (steppedLevel(level) - PassiveType.BATTLE_BOND.unlockLevel()) / 100);
+        return Math.min(12, curveInt(level, 1, 10));
     }
 
     public static double trainingSecondWindChance(int level) {
-        return scaledFromUnlock(level, PassiveType.SECOND_WIND.unlockLevel(), 20.0);
+        return curve(level, 20.0);
     }
 
     public static double captureCatchRateBonusPercent(int level) {
-        return Math.min(10.0, steppedLevel(level) * 0.01);
+        return curve(level, 10.0);
     }
 
     public static float captureCatchRateBonusMultiplier(int level) {
@@ -557,29 +570,23 @@ public final class SkillTables {
     }
 
     public static double captureSkillXp(int pokemonLevel, boolean criticalCapture) {
-        return 300.0;
+        return captureSkillXp(pokemonLevel, criticalCapture, false, false);
     }
 
     public static double captureBallSalvageChance(int level) {
-        return scaledFromUnlock(level, PassiveType.BALL_SALVAGE.unlockLevel(), 15.0);
+        return curve(level, 15.0);
     }
 
     public static double captureCriticalEyeChance(int level) {
-        return scaledFromUnlock(level, PassiveType.CRITICAL_EYE.unlockLevel(), 5.0);
+        return curve(level, 5.0);
     }
 
     public static int breedingEggFriendshipBonus(int level) {
-        if (!PassiveType.NURTURING.isUnlocked(level)) {
-            return 0;
-        }
-        return Math.min(30, 1 + (steppedLevel(level) - PassiveType.NURTURING.unlockLevel()) / 30);
+        return Math.min(36, curveInt(level, 1, 30));
     }
 
     public static int breedingWarmNestFriendshipBonus(int level) {
-        if (!PassiveType.WARM_NEST.isUnlocked(level)) {
-            return 0;
-        }
-        return Math.min(10, 1 + (steppedLevel(level) - PassiveType.WARM_NEST.unlockLevel()) / 50);
+        return Math.min(12, curveInt(level, 1, 10));
     }
 
     public static double breedingSkillXpFromEggCollected() {
@@ -587,15 +594,350 @@ public final class SkillTables {
     }
 
     public static double breedingSkillXpFromEggHatched(int eggCycles) {
-        return 300.0;
+        return 150.0 + Math.max(0, eggCycles) * 10.0;
     }
 
     public static double breedingPerfectPotentialChance(int level) {
-        if (!PassiveType.PERFECT_POTENTIAL.isUnlocked(level)) {
-            return 0.0;
+        return 0.5 + curve(level, 3.5);
+    }
+
+    // ---- 3.0.0: Training ----
+
+    public enum BattleKind { WILD, NPC, PVP }
+
+    /**
+     * Training XP for a win: a base by battle kind, plus the opponents' levels and count, scaled by how strong the
+     * opponents were next to the player's own team (0.5x to 1.5x).
+     */
+    public static double trainingVictoryXp(BattleKind kind, double opponentAverageLevel, int opponentCount, double playerAverageLevel) {
+        double base = switch (kind) {
+            case WILD -> 150.0;
+            case NPC -> 300.0;
+            case PVP -> 400.0;
+        };
+        double raw = base + 4.0 * Math.max(1.0, opponentAverageLevel) * Math.min(6, Math.max(1, opponentCount));
+        double ratio = playerAverageLevel <= 0.0 ? 1.0 : opponentAverageLevel / playerAverageLevel;
+        return raw * Math.max(0.5, Math.min(1.5, ratio));
+    }
+
+    public static double trainingTrainerNpcBonusXp() {
+        return 250.0;
+    }
+
+    public static double rivalSpiritBonusPercent(int level) {
+        return curve(level, 50.0);
+    }
+
+    public static double typeSpecialistBonusPercent(int level) {
+        return curve(level, 50.0);
+    }
+
+    public static double evCoachChance(int level) {
+        return curve(level, 50.0);
+    }
+
+    public static double prizeMoneyBonusPercent(int level) {
+        return curve(level, 20.0);
+    }
+
+    public static double facilityAceChance(int level) {
+        return curve(level, 25.0);
+    }
+
+    // ---- 3.0.0: Capture ----
+
+    public static double captureSkillXp(int pokemonLevel, boolean criticalCapture, boolean shiny, boolean newSpecies) {
+        double xp = 150.0 + 5.0 * Math.max(1, pokemonLevel);
+        if (criticalCapture) {
+            xp *= 1.5;
         }
-        int upgrades = (steppedLevel(level) - PassiveType.PERFECT_POTENTIAL.unlockLevel()) / 5;
-        return Math.min(4.0, 0.5 + upgrades * 0.025);
+        if (shiny) {
+            xp *= 2.0;
+        }
+        if (newSpecies) {
+            xp *= 2.0;
+        }
+        return xp;
+    }
+
+    public static double bountyHunterBonusPercent(int level) {
+        return curve(level, 25.0);
+    }
+
+    /** Divides the shiny rate ("1 in N"), so 2.0 doubles the odds. */
+    public static double shinyCharmMultiplier(int level) {
+        return 1.0 + curve(level, 2.0);
+    }
+
+    public static double pokedexHunterBonusPercent(int level) {
+        return curve(level, 100.0);
+    }
+
+    public static int pokedexHunterBalls(int level) {
+        return curveInt(level, 1, 3);
+    }
+
+    public static int shinySenseRadius(int level) {
+        return 32 + (int) curve(level, 32.0);
+    }
+
+    public static double ballCrafterChance(int level) {
+        return curve(level, 50.0);
+    }
+
+    public static double focusThrowMultiplier(int level) {
+        return 1.5 + curve(level, 1.0);
+    }
+
+    // ---- 3.0.0: Breeding ----
+
+    public static double hiddenTalentChance(int level) {
+        return curve(level, 10.0);
+    }
+
+    public static int luckyEggLevels(int level) {
+        return curveInt(level, 1, 5);
+    }
+
+    public static int incubateIvBonus(int level) {
+        return curveInt(level, 2, 8);
+    }
+
+    // ---- 3.0.0: gathering ----
+
+    public static double stoneCollectorChance(int level) {
+        return curve(level, 15.0);
+    }
+
+    public static double deepMinerXpBonusPercent(int level) {
+        return curve(level, 50.0);
+    }
+
+    public static int veinSenseRadius(int level) {
+        return curveInt(level, 6, 12);
+    }
+
+    public static double foresterChance(int level) {
+        return curve(level, 60.0);
+    }
+
+    public static double leafBlowerDropChance(int level) {
+        return curve(level, 20.0);
+    }
+
+    public static double apricornKeeperChance(int level) {
+        return curve(level, 10.0);
+    }
+
+    public static int lumberjackMaxHaste(int level) {
+        return curveInt(level, 1, 3);
+    }
+
+    public static double fossilHunterChance(int level) {
+        return curve(level, 1.0);
+    }
+
+    /** How many fossil kinds Fossil Hunter can find: 4 at first, every kind by Lv.300. */
+    public static int fossilHunterVariety(int level, int kinds) {
+        return Math.min(kinds, curveInt(level, 4, kinds));
+    }
+
+    public static double claySpecialistChance(int level) {
+        return curve(level, 50.0);
+    }
+
+    public static double mintMasterChance(int level) {
+        return curve(level, 50.0);
+    }
+
+    public static double foragerChance(int level) {
+        return curve(level, 8.0);
+    }
+
+    // ---- 3.0.0: Fishing ----
+
+    /** Extra wait-time ticks removed per tick, as a fraction (1.0 = twice as fast). */
+    public static double lureMasterSpeed(int level) {
+        return curve(level, 1.0);
+    }
+
+    public static double shinyLureMultiplier(int level) {
+        return 1.0 + curve(level, 2.0);
+    }
+
+    public static double anglersBaitSaveChance(int level) {
+        return curve(level, 50.0);
+    }
+
+    public static int anglersBaitLevels(int level) {
+        return curveInt(level, 1, 5);
+    }
+
+    public static int fishermansDietBonusNutrition(int level) {
+        return Math.min(5, curveInt(level, 1, 4));
+    }
+
+    public static double pokeRodSkillXp(int pokemonLevel) {
+        return 150.0 + 3.0 * Math.max(1, pokemonLevel);
+    }
+
+    // ---- 3.0.0: combat ----
+
+    public static double counterAttackChance(int level) {
+        return curve(level, 25.0);
+    }
+
+    public static double executionerBonusPercent(int level) {
+        return curve(level, 30.0);
+    }
+
+    public static double sweepingMasteryPercent(int level) {
+        return curve(level, 50.0);
+    }
+
+    public static int shieldBreakerDurability(int level) {
+        return curveInt(level, 1, 10);
+    }
+
+    public static double criticalEdgeBonusPercent(int level) {
+        return curve(level, 50.0);
+    }
+
+    public static double greaterImpactChance(int level) {
+        return curve(level, 20.0);
+    }
+
+    public static double greaterImpactDamage(int level) {
+        return 1.0 + curve(level, 3.0);
+    }
+
+    public static double woodsmansStrengthDamage(int woodcuttingLevel) {
+        return curve(woodcuttingLevel, 3.0);
+    }
+
+    public static double whirlwindDamageMultiplier(int level) {
+        return 0.5 + curve(level, 0.5);
+    }
+
+    public static double disarmChance(int level) {
+        return curve(level, 10.0);
+    }
+
+    public static double arrowDeflectChance(int level) {
+        return curve(level, 30.0);
+    }
+
+    public static double comboBonusPercentPerHit(int level) {
+        return curve(level, 5.0);
+    }
+
+    public static double counterStanceDamage(int level) {
+        return 2.0 + curve(level, 6.0);
+    }
+
+    public static double arrowRetrievalChance(int level) {
+        return curve(level, 50.0);
+    }
+
+    public static double longShotBonusPercent(int level, double distance) {
+        return curve(level, 50.0) * Math.min(1.0, Math.max(0.0, distance) / 40.0);
+    }
+
+    public static double quickDrawMultiplier(int level) {
+        return 1.0 + curve(level, 0.5);
+    }
+
+    public static double piercingShotChance(int level) {
+        return curve(level, 30.0);
+    }
+
+    public static double dodgeChance(int level) {
+        return curve(level, 20.0);
+    }
+
+    public static double elytraSkillXp(double blocks) {
+        return blocks * 0.5;
+    }
+
+    // ---- 3.0.0: crafting ----
+
+    public static double extendedBrewPercent(int level) {
+        return curve(level, 50.0);
+    }
+
+    public static double catalystSpeed(int level) {
+        return curve(level, 0.5);
+    }
+
+    public static double splashRadiusMultiplier(int level) {
+        return 1.0 + curve(level, 0.5);
+    }
+
+    public static double salvageReturnFraction(int level) {
+        return 0.25 + curve(level, 0.5);
+    }
+
+    public static double superRepairChance(int level) {
+        return curve(level, 30.0);
+    }
+
+    public static double costCapChance(int level) {
+        return Math.min(100.0, curve(level, 100.0));
+    }
+
+    public static double fieldRepairPercent(int level) {
+        return 10.0 + curve(level, 20.0);
+    }
+
+    public static double vanillaXpBoostPercent(int level) {
+        return curve(level, 100.0);
+    }
+
+    // ---- 3.0.0: Enchanting ----
+
+    public static double enchantingSkillXp(int requiredLevel, int levelsSpent) {
+        return 40.0 * Math.max(1, requiredLevel) + 100.0 * Math.max(1, levelsSpent);
+    }
+
+    public static double enchantingAnvilSkillXp(int repairCost) {
+        return 50.0 * Math.max(1, repairCost);
+    }
+
+    public static double arcaneDiscountChance(int level) {
+        return curve(level, 50.0);
+    }
+
+    public static double lapisSaverChance(int level) {
+        return curve(level, 50.0);
+    }
+
+    public static double bookwormChance(int level) {
+        return curve(level, 20.0);
+    }
+
+    public static double disenchantChance(int level) {
+        return curve(level, 50.0);
+    }
+
+    // ---- 3.0.0: Riding ----
+
+    public static double ridingSkillXp(double blocks) {
+        return blocks * 3.0;
+    }
+
+    /** Points added to the mount's STAMINA ride stat (capped by the species' own range). */
+    public static double staminaSaverBoost(int level) {
+        return 5.0 + curve(level, 25.0);
+    }
+
+    /** Seconds between full stamina refills while riding. */
+    public static double quickRecoverySeconds(int level) {
+        return 90.0 - curve(level, 60.0);
+    }
+
+    /** Blocks to ride for +1 friendship. */
+    public static double ridersBondBlocksPerFriendship(int level) {
+        return 200.0 - curve(level, 150.0);
     }
 
     public static boolean isHerbalismHarvestTarget(BlockState state) {
@@ -735,15 +1077,6 @@ public final class SkillTables {
         return Math.max(0, level / 5 * 5);
     }
 
-    private static double scaledFromUnlock(int level, int unlockLevel, double maximum) {
-        if (level < unlockLevel) {
-            return 0.0;
-        }
-        int stepped = steppedLevel(level);
-        int stepsAvailable = Math.max(1, (SkillProgress.MAX_LEVEL - unlockLevel) / 5 + 1);
-        int currentStep = Math.max(1, (stepped - unlockLevel) / 5 + 1);
-        return Math.min(maximum, maximum * currentStep / stepsAvailable);
-    }
 
     private static int cobblemonHerbalismSkillXp(Block block) {
         String id = blockId(block);

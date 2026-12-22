@@ -27,6 +27,11 @@ import net.neoforged.fml.common.Mod;
 public final class CobblemonmmoskillsNeoForge {
     public CobblemonmmoskillsNeoForge(IEventBus modBus) {
         SkillGuiBridge.register(NeoForgeSkillGuiFactory::openMain, NeoForgeSkillGuiFactory::openLeaderboard);
+        SkillGuiBridge.registerRoadmaps(NeoForgeSkillGuiFactory::openPassiveRoadmap, NeoForgeSkillGuiFactory::openActiveRoadmap);
+        jp.foxhound.cobblemonmmoskills.network.LoadoutNetwork.init();
+        if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
+            jp.foxhound.cobblemonmmoskills.clientui.LoadoutClient.init();
+        }
 
         modBus.addListener(this::onCommonSetup);
 

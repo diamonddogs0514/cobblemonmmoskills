@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "cobblemonmmoskills-gametest",
+  "version": "1.0.0",
+  "name": "cobblemonmmoskills GameTests",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": [
+      "jp.foxhound.cobblemonmmoskills.skill.MixinGameTests",
+      "jp.foxhound.cobblemonmmoskills.skill.PerkGameTests",
+      "jp.foxhound.cobblemonmmoskills.skill.UiGameTests"
+    ]
+  },
+  "depends": {
+    "cobblemonmmoskills": "*",
+    "fabric-gametest-api-v1": "*"
+  }
+}

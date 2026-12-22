@@ -17,12 +17,8 @@ public final class ActiveAbilityTracker {
     private final Map<UUID, EnumMap<SkillType, AbilityType>> selectedByPlayer = new HashMap<>();
     private final Map<UUID, AbilityType> battleAbilityByPlayer = new HashMap<>();
 
+    /** Starts the ability. Whether the player has unlocked it is checked by {@link SkillManager}. */
     public boolean activate(ServerPlayer player, AbilityType ability, int skillLevel) {
-        if (skillLevel < ability.unlockLevel()) {
-            player.sendSystemMessage(Messages.of("unlocks_at", ability.displayName(), ability.unlockLevel()));
-            return false;
-        }
-
         long tick = currentTick(player.getServer());
         AbilityState state = stateFor(player.getUUID(), ability);
         if (state.lastActivationTick == tick) {
@@ -85,12 +81,7 @@ public final class ActiveAbilityTracker {
         return true;
     }
 
-    public boolean selectAbility(ServerPlayer player, AbilityType ability, int skillLevel) {
-        if (skillLevel < ability.unlockLevel()) {
-            player.sendSystemMessage(Messages.of("unlocks_at", ability.displayName(), ability.unlockLevel()));
-            return false;
-        }
-
+    public boolean selectAbility(ServerPlayer player, AbilityType ability) {
         selectedFor(player.getUUID()).put(ability.skillType(), ability);
         player.sendSystemMessage(Messages.of("ability.selected", ability.displayName()));
         return true;
@@ -106,7 +97,7 @@ public final class ActiveAbilityTracker {
 
     public AbilityType selectedAbility(ServerPlayer player, SkillType skillType, int skillLevel) {
         AbilityType selected = selectedFor(player.getUUID()).get(skillType);
-        if (selected != null && selected.skillType() == skillType && skillLevel >= selected.unlockLevel()) {
+        if (selected != null && selected.skillType() == skillType) {
             return selected;
         }
 

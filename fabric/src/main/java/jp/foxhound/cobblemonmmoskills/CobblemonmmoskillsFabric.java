@@ -19,6 +19,8 @@ public final class CobblemonmmoskillsFabric implements ModInitializer {
     @Override
     public void onInitialize() {
         SkillGuiBridge.register(SkillGuiFactory::openMain, SkillGuiFactory::openLeaderboard);
+        SkillGuiBridge.registerRoadmaps(SkillGuiFactory::openPassiveRoadmap, SkillGuiFactory::openActiveRoadmap);
+        jp.foxhound.cobblemonmmoskills.network.LoadoutNetwork.init();
 
         SkillManager skillManager = SkillManager.getInstance();
 

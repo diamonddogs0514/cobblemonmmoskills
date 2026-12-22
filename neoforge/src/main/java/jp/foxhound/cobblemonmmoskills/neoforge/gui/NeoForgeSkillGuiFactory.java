@@ -2,19 +2,23 @@ package jp.foxhound.cobblemonmmoskills.neoforge.gui;
 
 import com.cobblemon.mod.common.CobblemonSounds;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import jp.foxhound.cobblemonmmoskills.gui.LotteryScreen;
 import jp.foxhound.cobblemonmmoskills.skill.AbilityActivationMode;
 import jp.foxhound.cobblemonmmoskills.skill.AbilityType;
+import jp.foxhound.cobblemonmmoskills.skill.Leaderboard;
 import jp.foxhound.cobblemonmmoskills.skill.ActiveAbilityTracker;
 import jp.foxhound.cobblemonmmoskills.skill.PassiveType;
+import jp.foxhound.cobblemonmmoskills.skill.PerkCatalog;
 import jp.foxhound.cobblemonmmoskills.skill.PlayerSkillProfile;
+import jp.foxhound.cobblemonmmoskills.skill.PrestigeText;
 import jp.foxhound.cobblemonmmoskills.skill.SkillManager;
+import jp.foxhound.cobblemonmmoskills.skill.SkillPerk;
 import jp.foxhound.cobblemonmmoskills.skill.SkillProgress;
 import jp.foxhound.cobblemonmmoskills.skill.SkillTables;
 import jp.foxhound.cobblemonmmoskills.skill.SkillType;
@@ -57,17 +61,26 @@ public final class NeoForgeSkillGuiFactory {
         GuiView gui = new GuiView(t("gui.title.main"));
         fillBackground(gui);
 
-        int[] slots = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29};
+        int[] slots = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 29, 30, 32, 33};
         SkillType[] skills = SkillType.values();
         PlayerSkillProfile profile = SkillManager.getInstance().getProfile(player);
 
         for (int i = 0; i < skills.length && i < slots.length; i++) {
             SkillType skillType = skills[i];
             SkillProgress progress = profile.getProgress(skillType);
-            gui.set(slots[i], item(icon(skillType))
-                .name(skillName(skillType).copy().withStyle(ChatFormatting.GOLD))
+            int stars = profile.getPrestige(skillType);
+            GuiItem skillIcon = item(icon(skillType))
+                .name(PrestigeText.withBadge(skillName(skillType).copy().withStyle(ChatFormatting.GOLD), stars))
                 .lore(t("gui.common.level", progress.level()).copy().withStyle(ChatFormatting.YELLOW))
                 .lore(Component.literal(xpLine(progress)).withStyle(ChatFormatting.GRAY))
+                .lore(PrestigeText.starLine(stars));
+            if (profile.canPrestige(skillType)) {
+                skillIcon.lore(t("gui.prestige.ready").copy().withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD));
+            }
+            if (PrestigeText.glows(stars)) {
+                skillIcon.glow();
+            }
+            gui.set(slots[i], skillIcon
                 .lore(Component.empty())
                 .lore(t("gui.main.click_details").copy().withStyle(ChatFormatting.GREEN))
                 .action(() -> openDetail(player, skillType)));
@@ -81,143 +94,19 @@ public final class NeoForgeSkillGuiFactory {
         gui.open(player);
     }
 
+    /** The unified skill screen: detail, loadout, activate, prestige and lottery in one place. */
     public static void openDetail(ServerPlayer player, SkillType skillType) {
-        playPcClickSound(player);
-        GuiView gui = new GuiView(t("gui.title.detail", skillName(skillType)));
-        fillBackground(gui);
-
-        PlayerSkillProfile profile = SkillManager.getInstance().getProfile(player);
-        SkillProgress progress = profile.getProgress(skillType);
-        ActiveAbilityTracker activeAbilities = SkillManager.getInstance().getActiveAbilities();
-
-        gui.set(13, item(icon(skillType))
-            .name(skillName(skillType).copy().withStyle(ChatFormatting.GOLD))
-            .lore(t("gui.common.level", progress.level()).copy().withStyle(ChatFormatting.YELLOW))
-            .lore(Component.literal(xpLine(progress)).withStyle(ChatFormatting.GRAY))
-            .lore(Component.empty())
-            .lore(t("gui.detail.overview").copy().withStyle(ChatFormatting.AQUA))
-            .lore(skillOverview(skillType)));
-
-        fillSection(gui, new int[]{19, 20, 21, 28, 29, 30, 37, 38, 39}, Items.LIME_STAINED_GLASS_PANE, "Passive");
-        fillSection(gui, new int[]{23, 24, 25, 32, 33, 34, 41, 42, 43}, Items.ORANGE_STAINED_GLASS_PANE, "Active");
-
-        List<PassiveType> passives = passiveAbilitiesFor(skillType);
-        if (!passives.isEmpty() && unlockedPassiveAbilities(passives, progress.level()).isEmpty()) {
-            gui.set(29, buildLockedPassiveItem(skillType, passives));
-        } else {
-            GuiItem passiveItem = buildPassiveItem(player, skillType, progress.level())
-                .lore(Component.empty())
-                .lore((passives.isEmpty() ? t("gui.passive.no_selection") : t("gui.passive.click_select")).copy().withStyle(passives.isEmpty() ? ChatFormatting.DARK_GRAY : ChatFormatting.GREEN));
-            if (!passives.isEmpty()) {
-                passiveItem.action(() -> openPassiveSelector(player, skillType));
-            }
-            gui.set(29, passiveItem);
-        }
-
-        List<AbilityType> abilities = activeAbilitiesFor(skillType);
-        if (unlockedActiveAbilities(abilities, progress.level()).isEmpty()) {
-            gui.set(33, buildLockedActiveItem(skillType, abilities, progress.level()));
-        } else {
-            gui.set(33, buildActiveItem(player, skillType, progress.level(), activeAbilities)
-                .lore(Component.empty())
-                .lore(t("gui.active.click_select").copy().withStyle(ChatFormatting.GREEN))
-                .action(() -> openActiveSelector(player, skillType)));
-        }
-
-        gui.set(45, item(Items.ARROW)
-            .name(t("gui.common.back").copy().withStyle(ChatFormatting.YELLOW))
-            .action(backAction(player, () -> openMain(player))));
-        gui.set(49, item(Items.PAPER)
-            .name(t("gui.main.leaderboard").copy().withStyle(ChatFormatting.AQUA))
-            .lore(t("gui.detail.leaderboard_desc", skillName(skillType)).copy().withStyle(ChatFormatting.GRAY))
-            .action(() -> openLeaderboard(player, tabIndexForSkill(skillType))));
-
-        gui.open(player);
+        jp.foxhound.cobblemonmmoskills.gui.SkillScreen.open(player, skillType);
     }
 
-    public static void openPassiveSelector(ServerPlayer player, SkillType skillType) {
-        playPcClickSound(player);
-        GuiView gui = new GuiView(t("gui.title.passive_select", skillName(skillType)));
-        fillBackground(gui);
-
-        PlayerSkillProfile profile = SkillManager.getInstance().getProfile(player);
-        int level = profile.getProgress(skillType).level();
-        fillSection(gui, new int[]{19, 20, 21, 22, 23, 24, 25, 30, 31, 32}, Items.LIME_STAINED_GLASS_PANE, "Passive");
-
-        List<PassiveType> passives = passiveAbilitiesFor(skillType);
-        int[] slots = centeredSlots(passives.size());
-        for (int i = 0; i < passives.size() && i < slots.length; i++) {
-            PassiveType passive = passives.get(i);
-            GuiItem item = buildPassiveAbilityItem(player, passive, level);
-            if (passive.isUnlocked(level)) {
-                item.lore(Component.empty())
-                    .lore(t("gui.passive.click_equip").copy().withStyle(ChatFormatting.GREEN))
-                    .action(() -> {
-                        SkillManager.getInstance().selectPassiveAbility(player, passive);
-                        openDetail(player, skillType);
-                    });
-            }
-            gui.set(slots[i], item);
-        }
-
-        gui.set(45, item(Items.ARROW)
-            .name(t("gui.common.back").copy().withStyle(ChatFormatting.YELLOW))
-            .action(backAction(player, () -> openDetail(player, skillType))));
-        gui.set(49, item(Items.BARRIER)
-            .name(t("gui.passive.unequip").copy().withStyle(ChatFormatting.RED))
-            .lore(t("gui.passive.unequip_desc").copy().withStyle(ChatFormatting.GRAY))
-            .action(() -> {
-                SkillManager.getInstance().clearPassiveAbility(player, skillType);
-                openDetail(player, skillType);
-            }));
-
-        gui.open(player);
+    public static void openPrestigeConfirm(ServerPlayer player, SkillType skillType) {
+        jp.foxhound.cobblemonmmoskills.gui.SkillScreen.openPrestigeConfirm(player, skillType);
     }
 
-    public static void openActiveSelector(ServerPlayer player, SkillType skillType) {
-        playPcClickSound(player);
-        GuiView gui = new GuiView(t("gui.title.active_select", skillName(skillType)));
-        fillBackground(gui);
-
-        PlayerSkillProfile profile = SkillManager.getInstance().getProfile(player);
-        int level = profile.getProgress(skillType).level();
-        ActiveAbilityTracker tracker = SkillManager.getInstance().getActiveAbilities();
-        fillSection(gui, new int[]{19, 20, 21, 22, 23, 24, 25, 30, 31, 32}, Items.ORANGE_STAINED_GLASS_PANE, "Active");
-
-        List<AbilityType> abilities = activeAbilitiesFor(skillType);
-        if (abilities.isEmpty()) {
-            gui.set(22, item(Items.BARRIER)
-                .name(t("gui.active.none").copy().withStyle(ChatFormatting.RED))
-                .lore(t("gui.roadmap.no_active").copy().withStyle(ChatFormatting.GRAY)));
-        }
-        int[] slots = centeredSlots(abilities.size());
-        for (int i = 0; i < abilities.size() && i < slots.length; i++) {
-            AbilityType ability = abilities.get(i);
-            GuiItem item = buildActiveAbilityItem(player, ability, level, tracker);
-            if (level >= ability.unlockLevel()) {
-                item.lore(Component.empty())
-                    .lore(t("gui.active.click_select").copy().withStyle(ChatFormatting.GREEN))
-                    .action(() -> {
-                        SkillManager.getInstance().selectActiveAbility(player, ability);
-                        openDetail(player, skillType);
-                    });
-            }
-            gui.set(slots[i], item);
-        }
-
-        gui.set(45, item(Items.ARROW)
-            .name(t("gui.common.back").copy().withStyle(ChatFormatting.YELLOW))
-            .action(backAction(player, () -> openDetail(player, skillType))));
-        gui.set(49, item(Items.BARRIER)
-            .name(t("gui.active.unequip").copy().withStyle(ChatFormatting.RED))
-            .lore(t("gui.active.unequip_desc").copy().withStyle(ChatFormatting.GRAY))
-            .action(() -> {
-                SkillManager.getInstance().clearActiveAbility(player, skillType);
-                openDetail(player, skillType);
-            }));
-
-        gui.open(player);
+    public static void openLoadout(ServerPlayer player, SkillType skillType) {
+        jp.foxhound.cobblemonmmoskills.gui.SkillScreen.open(player, skillType);
     }
+
 
     public static void openPassiveRoadmap(ServerPlayer player, SkillType skillType, int page) {
         playPcClickSound(player);
@@ -252,7 +141,7 @@ public final class NeoForgeSkillGuiFactory {
                 .name(t("gui.active.none").copy().withStyle(ChatFormatting.RED))
                 .lore(t("gui.roadmap.no_active").copy().withStyle(ChatFormatting.GRAY)));
         } else {
-            int capLevel = skillType == SkillType.HERBALISM || skillType == SkillType.TRAINING ? 1000 : 50;
+            int capLevel = SkillProgress.MAX_LEVEL;
             int safePage = clampRoadmapPage(page, capLevel);
             fillActiveRoadmap(gui, ability, level, capLevel, safePage);
             addRoadmapControls(gui, player, skillType, safePage, capLevel, false);
@@ -279,7 +168,7 @@ public final class NeoForgeSkillGuiFactory {
         addPassiveRoadmapControls(gui, player, passive, safePage, capLevel);
         gui.set(45, item(Items.ARROW)
             .name(t("gui.common.back").copy().withStyle(ChatFormatting.YELLOW))
-            .action(backAction(player, () -> openPassiveSelector(player, passive.skillType()))));
+            .action(backAction(player, () -> openLoadout(player, passive.skillType()))));
 
         gui.open(player);
     }
@@ -291,14 +180,14 @@ public final class NeoForgeSkillGuiFactory {
 
         PlayerSkillProfile profile = SkillManager.getInstance().getProfile(player);
         int level = profile.getProgress(ability.skillType()).level();
-        int capLevel = ability.skillType() == SkillType.HERBALISM || ability.skillType() == SkillType.TRAINING ? 1000 : 50;
+        int capLevel = SkillProgress.MAX_LEVEL;
         int safePage = clampRoadmapPage(page, capLevel);
         fillActiveRoadmap(gui, ability, level, capLevel, safePage);
         addActiveRoadmapControls(gui, player, ability, safePage, capLevel);
 
         gui.set(45, item(Items.ARROW)
             .name(t("gui.common.back").copy().withStyle(ChatFormatting.YELLOW))
-            .action(backAction(player, () -> openActiveSelector(player, ability.skillType()))));
+            .action(backAction(player, () -> openLoadout(player, ability.skillType()))));
 
         gui.open(player);
     }
@@ -309,20 +198,17 @@ public final class NeoForgeSkillGuiFactory {
         fillBackground(gui);
 
         List<Map.Entry<UUID, PlayerSkillProfile>> rankedPlayers = new ArrayList<>(SkillPersistentState.get(player.server).entries());
-        rankedPlayers.sort(Comparator
-            .comparingInt((Map.Entry<UUID, PlayerSkillProfile> other) -> rankValue(other.getValue(), tabIndex))
-            .thenComparingDouble(other -> tieBreakValue(other.getValue(), tabIndex))
-            .reversed()
-        );
+        rankedPlayers.sort(Map.Entry.comparingByValue(Leaderboard.bestFirst(tabIndex)));
 
         int slot = 10;
         for (int i = 0; i < rankedPlayers.size() && i < 10; i++) {
             Map.Entry<UUID, PlayerSkillProfile> ranked = rankedPlayers.get(i);
-            SkillProgress progress = progressForTab(ranked.getValue(), tabIndex);
-            gui.set(slot++, item(Items.PLAYER_HEAD)
-                .name(Component.literal((i + 1) + ". " + resolvePlayerName(player, ranked.getKey())).withStyle(ChatFormatting.GOLD))
-                .lore(t("gui.common.level", rankValue(ranked.getValue(), tabIndex)).copy().withStyle(ChatFormatting.YELLOW))
-                .lore(leaderboardXpLine(ranked.getValue(), progress, tabIndex)));
+            var entry = item(Items.PLAYER_HEAD)
+                .name(Leaderboard.entryName(i + 1, resolvePlayerName(player, ranked.getKey()), ranked.getValue(), tabIndex));
+            for (Component line : Leaderboard.entryLore(ranked.getValue(), tabIndex)) {
+                entry.lore(line);
+            }
+            gui.set(slot++, entry);
             if (slot == 17) {
                 slot = 19;
             }
@@ -508,14 +394,30 @@ public final class NeoForgeSkillGuiFactory {
     }
 
     private static int[] centeredSlots(int count) {
+        if (count <= 0) {
+            return new int[0];
+        }
+        if (count > 7) {
+            int[] first = centeredSlots(7);
+            int[] second = centeredSlots(Math.min(7, count - 7));
+            int[] all = new int[first.length + second.length];
+            System.arraycopy(first, 0, all, 0, first.length);
+            for (int i = 0; i < second.length; i++) {
+                all[first.length + i] = second[i] + 9;
+            }
+            return all;
+        }
         return switch (count) {
             case 1 -> new int[]{22};
             case 2 -> new int[]{21, 23};
             case 3 -> new int[]{20, 22, 24};
             case 4 -> new int[]{20, 21, 23, 24};
+            case 5 -> new int[]{20, 21, 22, 23, 24};
+            case 6 -> new int[]{19, 20, 21, 23, 24, 25};
             default -> new int[]{19, 20, 21, 22, 23, 24, 25};
         };
     }
+
 
     private static Item roadmapTileItem(int currentLevel, int milestoneLevel) {
         if (currentLevel >= milestoneLevel) {
@@ -560,64 +462,31 @@ public final class NeoForgeSkillGuiFactory {
     }
 
     private static int previousTab(int current) {
-        return current <= 0 ? SkillType.values().length : current - 1;
+        return Leaderboard.previousTab(current);
     }
 
     private static int nextTab(int current) {
-        return current >= SkillType.values().length ? 0 : current + 1;
+        return Leaderboard.nextTab(current);
     }
 
     private static int tabIndexForSkill(SkillType skillType) {
-        return skillType.ordinal() + 1;
+        return Leaderboard.tabForSkill(skillType);
     }
 
     private static Component leaderboardLabel(int tabIndex) {
-        return tabIndex == 0 ? t("gui.leaderboard.overall") : skillName(SkillType.values()[tabIndex - 1]);
+        if (tabIndex == Leaderboard.STARS_TAB) {
+            return t("gui.leaderboard.stars_tab");
+        }
+        SkillType skillType = Leaderboard.skillForTab(tabIndex);
+        return skillType == null ? t("gui.leaderboard.overall") : skillName(skillType);
     }
 
     private static Item iconForTab(int tabIndex) {
-        return tabIndex == 0 ? Items.NETHER_STAR : icon(SkillType.values()[tabIndex - 1]);
-    }
-
-    private static int rankValue(PlayerSkillProfile profile, int tabIndex) {
-        if (tabIndex == 0) {
-            int total = 0;
-            for (SkillType type : SkillType.values()) {
-                total += profile.getProgress(type).level();
-            }
-            return total;
+        if (tabIndex == Leaderboard.STARS_TAB) {
+            return Items.BEACON;
         }
-        return profile.getProgress(SkillType.values()[tabIndex - 1]).level();
-    }
-
-    private static double tieBreakValue(PlayerSkillProfile profile, int tabIndex) {
-        if (tabIndex == 0) {
-            double total = 0.0;
-            for (SkillType type : SkillType.values()) {
-                total += profile.getProgress(type).totalXp();
-            }
-            return total;
-        }
-        return profile.getProgress(SkillType.values()[tabIndex - 1]).totalXp();
-    }
-
-    private static SkillProgress progressForTab(PlayerSkillProfile profile, int tabIndex) {
-        return tabIndex == 0 ? null : profile.getProgress(SkillType.values()[tabIndex - 1]);
-    }
-
-    private static Component leaderboardXpLine(PlayerSkillProfile profile, SkillProgress progress, int tabIndex) {
-        if (tabIndex == 0) {
-            return Component.literal(String.format("Total XP %.0f", totalXp(profile))).withStyle(ChatFormatting.GRAY);
-        }
-        return Component.literal(xpLine(progress)).withStyle(ChatFormatting.GRAY);
-    }
-
-    private static double totalXp(PlayerSkillProfile profile) {
-        double total = 0.0;
-        for (SkillType type : SkillType.values()) {
-            total += profile.getProgress(type).totalXp();
-        }
-        return total;
+        SkillType skillType = Leaderboard.skillForTab(tabIndex);
+        return skillType == null ? Items.NETHER_STAR : icon(skillType);
     }
 
     private static String xpLine(SkillProgress progress) {
@@ -630,7 +499,8 @@ public final class NeoForgeSkillGuiFactory {
         if (online != null) {
             return online.getGameProfile().getName();
         }
-        var cached = viewer.server.getProfileCache().get(playerId);
+        var profileCache = viewer.server.getProfileCache();
+        var cached = profileCache == null ? java.util.Optional.<com.mojang.authlib.GameProfile>empty() : profileCache.get(playerId);
         if (cached.isPresent()) {
             return cached.get().getName();
         }
@@ -655,6 +525,7 @@ public final class NeoForgeSkillGuiFactory {
             case TRAINING -> Items.EXPERIENCE_BOTTLE;
             case CAPTURE -> Items.ENDER_PEARL;
             case BREEDING -> Items.EGG;
+            case ENCHANTING, RIDING -> PerkCatalog.skillIcon(skillType);
         };
     }
 
@@ -662,13 +533,13 @@ public final class NeoForgeSkillGuiFactory {
         return Component.translatable(skillType.translationKey());
     }
 
-    private static List<Component> passiveDescription(SkillType skillType, int level) {
+    private static List<Component> passiveDescription(ServerPlayer player, SkillType skillType, int level) {
         List<PassiveType> passives = passiveAbilitiesFor(skillType);
         if (!passives.isEmpty()) {
             List<Component> lines = new ArrayList<>();
             lines.add(t("gui.passive.multiple", passives.size()).copy().withStyle(ChatFormatting.YELLOW));
             for (PassiveType passive : passives) {
-                ChatFormatting color = passive.isUnlocked(level) ? ChatFormatting.GRAY : ChatFormatting.DARK_GRAY;
+                ChatFormatting color = isUnlocked(player, passive) ? ChatFormatting.GRAY : ChatFormatting.DARK_GRAY;
                 lines.add(Component.literal(passive.displayName()).withStyle(color));
             }
             return lines;
@@ -761,11 +632,11 @@ public final class NeoForgeSkillGuiFactory {
         return lines;
     }
 
-    private static List<Component> passiveDescription(PassiveType passive, int level) {
+    private static List<Component> passiveDescription(ServerPlayer player, PassiveType passive, int level) {
         List<Component> lines = new ArrayList<>();
-        ChatFormatting valueColor = passive.isUnlocked(level) ? ChatFormatting.YELLOW : ChatFormatting.DARK_GRAY;
-        if (!passive.isUnlocked(level)) {
-            lines.add(t("gui.passive.unlocks", passive.unlockLevel()).copy().withStyle(ChatFormatting.RED));
+        ChatFormatting valueColor = isUnlocked(player, passive) ? ChatFormatting.YELLOW : ChatFormatting.DARK_GRAY;
+        if (!isUnlocked(player, passive)) {
+            lines.add(t("gui.passive.locked_prestige").copy().withStyle(ChatFormatting.RED));
         }
 
         switch (passive) {
@@ -873,6 +744,13 @@ public final class NeoForgeSkillGuiFactory {
                 lines.add(t("gui.passive.breeding.perfect_potential.value", formatPercent(SkillTables.breedingPerfectPotentialChance(level))).copy().withStyle(valueColor));
                 lines.add(t("gui.passive.breeding.perfect_potential.desc").copy().withStyle(ChatFormatting.DARK_GRAY));
             }
+            default -> {
+                Component value = PerkCatalog.value(passive, level);
+                if (value != null) {
+                    lines.add(value.copy().withStyle(valueColor));
+                }
+                lines.add(PerkCatalog.description(passive).copy().withStyle(ChatFormatting.DARK_GRAY));
+            }
         }
         lines.add(nextPassiveLine(passive, level));
         return lines;
@@ -898,10 +776,10 @@ public final class NeoForgeSkillGuiFactory {
             status = t("gui.active.status.active", activeSeconds).getString();
         } else if (cooldownSeconds > 0) {
             status = t("gui.active.status.cooldown", cooldownSeconds).getString();
-        } else if (level >= ability.unlockLevel()) {
+        } else if (isUnlocked(player, ability)) {
             status = t("gui.active.status.ready").getString();
         } else {
-            status = t("gui.active.status.unlock", ability.unlockLevel()).getString();
+            status = t("gui.active.status.locked").getString();
         }
 
         lines.add(Component.literal(ability.displayName()).withStyle(ChatFormatting.GRAY));
@@ -913,6 +791,7 @@ public final class NeoForgeSkillGuiFactory {
             lines.add(t("gui.active.instant").copy().withStyle(ChatFormatting.DARK_GRAY));
         }
         lines.add(t("gui.active.cooldown", ability.cooldownSeconds()).copy().withStyle(ChatFormatting.DARK_GRAY));
+        lines.add(jp.foxhound.cobblemonmmoskills.skill.AbilityActivation.line(ability.skillType()).copy().withStyle(ChatFormatting.AQUA));
         lines.add(Component.literal(status).withStyle(ChatFormatting.YELLOW));
         lines.add(nextActiveLine(ability, level));
         lines.add(activeOverview(ability));
@@ -949,33 +828,23 @@ public final class NeoForgeSkillGuiFactory {
     }
 
     private static List<AbilityType> activeAbilitiesFor(SkillType skillType) {
-        return switch (skillType) {
-            case MINING -> List.of(AbilityType.SUPER_BREAKER);
-            case WOODCUTTING -> List.of(AbilityType.TREE_FELLER);
-            case EXCAVATION -> List.of(AbilityType.GIGA_DRILL_BREAKER);
-            case SWORDS -> List.of(AbilityType.SERRATED_STRIKES);
-            case AXES -> List.of(AbilityType.SKULL_SPLITTER);
-            case UNARMED -> List.of(AbilityType.BERSERK, AbilityType.BLACK_FLASH, AbilityType.IRON_GUARD);
-            case HERBALISM -> List.of(AbilityType.GROWTH_PULSE, AbilityType.GREEN_TERRA);
-            case TRAINING -> List.of(AbilityType.COACHS_FOCUS, AbilityType.INTENSIVE_TRAINING);
-            default -> List.of();
-        };
+        return PerkCatalog.abilities(skillType);
     }
 
-    private static List<AbilityType> unlockedActiveAbilities(List<AbilityType> abilities, int level) {
+    private static List<AbilityType> unlockedActiveAbilities(ServerPlayer player, List<AbilityType> abilities) {
         List<AbilityType> unlocked = new ArrayList<>();
         for (AbilityType ability : abilities) {
-            if (level >= ability.unlockLevel()) {
+            if (isUnlocked(player, ability)) {
                 unlocked.add(ability);
             }
         }
         return unlocked;
     }
 
-    private static List<PassiveType> unlockedPassiveAbilities(List<PassiveType> passives, int level) {
+    private static List<PassiveType> unlockedPassiveAbilities(ServerPlayer player, List<PassiveType> passives) {
         List<PassiveType> unlocked = new ArrayList<>();
         for (PassiveType passive : passives) {
-            if (passive.isUnlocked(level)) {
+            if (isUnlocked(player, passive)) {
                 unlocked.add(passive);
             }
         }
@@ -983,24 +852,7 @@ public final class NeoForgeSkillGuiFactory {
     }
 
     private static List<PassiveType> passiveAbilitiesFor(SkillType skillType) {
-        return switch (skillType) {
-            case MINING -> List.of(PassiveType.MINING_DOUBLE_DROPS);
-            case WOODCUTTING -> List.of(PassiveType.HARVEST_LUMBER);
-            case EXCAVATION -> List.of(PassiveType.ARCHAEOLOGY);
-            case ACROBATICS -> List.of(PassiveType.ROLL);
-            case FISHING -> List.of(PassiveType.TREASURE_HUNTER);
-            case SWORDS -> List.of(PassiveType.BLEED);
-            case AXES -> List.of(PassiveType.ARMOR_IMPACT);
-            case HERBALISM -> List.of(PassiveType.GREEN_THUMB, PassiveType.DOUBLE_DROPS, PassiveType.FARMERS_DIET);
-            case ALCHEMY -> List.of(PassiveType.ALCHEMISTS_BOUNTY);
-            case REPAIR -> List.of(PassiveType.REPAIR_MASTERY);
-            case SMELTING -> List.of(PassiveType.SECOND_SMELT);
-            case TRAINING -> List.of(PassiveType.MENTOR, PassiveType.BATTLE_BOND, PassiveType.SECOND_WIND);
-            case CAPTURE -> List.of(PassiveType.STEADY_HAND, PassiveType.BALL_SALVAGE, PassiveType.CRITICAL_EYE);
-            case BREEDING -> List.of(PassiveType.WARM_NEST, PassiveType.NURTURING, PassiveType.PERFECT_POTENTIAL);
-            case UNARMED -> List.of(PassiveType.IRON_ARM, PassiveType.HEAVY_HANDS, PassiveType.FLASH_INSIGHT);
-            case ARCHERY -> List.of(PassiveType.DAZE);
-        };
+        return PerkCatalog.passives(skillType);
     }
 
     private static Component passiveValue(SkillType skillType, int level) {
@@ -1021,6 +873,7 @@ public final class NeoForgeSkillGuiFactory {
             case TRAINING -> t("gui.roadmap.value.bonus", t("gui.passive.training.name"), formatPercent(SkillTables.trainingBattleExperienceBonusPercent(level)));
             case CAPTURE -> t("gui.roadmap.value.bonus", t("gui.passive.capture.name"), formatPercent(SkillTables.captureCatchRateBonusPercent(level)));
             case BREEDING -> t("gui.roadmap.value.friendship", t("gui.passive.breeding.name"), SkillTables.breedingWarmNestFriendshipBonus(level));
+            case ENCHANTING, RIDING -> passiveValue(PerkCatalog.basePassive(skillType), level);
         };
     }
 
@@ -1052,12 +905,16 @@ public final class NeoForgeSkillGuiFactory {
             case WARM_NEST -> t("gui.roadmap.value.friendship", passive.displayName(), SkillTables.breedingWarmNestFriendshipBonus(level));
             case NURTURING -> t("gui.roadmap.value.friendship", passive.displayName(), SkillTables.breedingEggFriendshipBonus(level));
             case PERFECT_POTENTIAL -> t("gui.passive.breeding.perfect_potential.value", formatPercent(SkillTables.breedingPerfectPotentialChance(level)));
+            default -> Component.literal(passive.displayName() + ": ").append(PerkCatalog.value(passive, level));
         };
     }
 
     private static Component activeValue(AbilityType ability, int level) {
-        if (ability.activationMode() == AbilityActivationMode.INSTANT) {
+        if (ability == AbilityType.GROWTH_PULSE) {
             return t("gui.roadmap.active.instant_value", ability.displayName(), SkillTables.growthPulseRadius(level), SkillTables.growthPulseMaxTargets(level), ability.cooldownSeconds());
+        }
+        if (ability.activationMode() == AbilityActivationMode.INSTANT) {
+            return t("gui.roadmap.active.instant_simple", ability.displayName(), ability.cooldownSeconds());
         }
         if (ability.activationMode() == AbilityActivationMode.NEXT_BATTLE) {
             return t("gui.roadmap.active.next_battle_value", ability.displayName(), ability.cooldownSeconds());
@@ -1066,10 +923,7 @@ public final class NeoForgeSkillGuiFactory {
     }
 
     private static int passiveCapLevel(SkillType skillType) {
-        return switch (skillType) {
-            case MINING, WOODCUTTING, HERBALISM, TRAINING, CAPTURE, BREEDING -> 1000;
-            case EXCAVATION, ACROBATICS, FISHING, SWORDS, AXES, UNARMED, ARCHERY, ALCHEMY, REPAIR, SMELTING -> 100;
-        };
+        return SkillProgress.MAX_LEVEL;
     }
 
     private static int nextPassiveMilestone(SkillType skillType, int level) {
@@ -1084,18 +938,11 @@ public final class NeoForgeSkillGuiFactory {
     }
 
     private static int nextPassiveMilestone(PassiveType passive, int level) {
-        if (level < passive.unlockLevel()) {
-            return passive.unlockLevel();
-        }
         return nextStep(level, 5, passiveCapLevel(passive.skillType()));
     }
 
     private static int nextActiveMilestone(AbilityType ability, int level) {
-        if (level < ability.unlockLevel()) {
-            return ability.unlockLevel();
-        }
-        int cap = ability.skillType() == SkillType.HERBALISM || ability.skillType() == SkillType.TRAINING ? 1000 : 50;
-        return nextStep(level, 5, cap);
+        return nextStep(level, 5, SkillProgress.MAX_LEVEL);
     }
 
     private static int nextStep(int level, int step, int cap) {
@@ -1116,34 +963,40 @@ public final class NeoForgeSkillGuiFactory {
     }
 
     private static GuiItem buildPassiveItem(ServerPlayer player, SkillType skillType, int level) {
-        PassiveType selected = SkillManager.getInstance().getSelectedPassive(player, skillType);
-        GuiItem builder = item(selected == null ? Items.BARRIER : passiveIcon(selected))
+        List<PassiveType> equipped = SkillManager.getInstance().getSelectedPassives(player, skillType);
+        PassiveType selected = equipped.isEmpty() ? null : equipped.get(0);
+        GuiItem builder = item(selected == null ? Items.LIGHT_GRAY_DYE : passiveIcon(selected))
             .name(t("gui.section.passive").copy().withStyle(ChatFormatting.GREEN))
             .lore(t("gui.detail.passive_for", skillName(skillType)).copy().withStyle(ChatFormatting.GRAY))
             .lore((selected == null
                 ? t("gui.passive.no_equipped")
-                : t("gui.passive.equipped", selected.displayName())).copy().withStyle(selected == null ? ChatFormatting.DARK_GRAY : ChatFormatting.GOLD))
+                : t("gui.passive.equipped", String.join(" / ", equipped.stream().map(PassiveType::displayName).toList()))).copy().withStyle(selected == null ? ChatFormatting.DARK_GRAY : ChatFormatting.GOLD))
             .lore(Component.empty());
         if (selected == null) {
-            for (Component line : passiveDescription(skillType, level)) {
+            for (Component line : passiveDescription(player, skillType, level)) {
                 builder.lore(line);
             }
         } else {
-            for (Component line : passiveDescription(selected, level)) {
-                builder.lore(line);
+            for (int n = 0; n < equipped.size(); n++) {
+                if (n > 0) {
+                    builder.lore(Component.empty());
+                }
+                for (Component line : passiveDescription(player, equipped.get(n), level)) {
+                    builder.lore(line);
+                }
             }
         }
         return builder;
     }
 
     private static GuiItem buildPassiveAbilityItem(ServerPlayer player, PassiveType passive, int level) {
-        boolean selected = SkillManager.getInstance().getSelectedPassive(player, passive.skillType()) == passive;
-        ChatFormatting nameColor = selected ? ChatFormatting.GOLD : passive.isUnlocked(level) ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY;
-        GuiItem builder = item(passive.isUnlocked(level) ? passiveIcon(passive) : Items.BARRIER)
-            .name(Component.literal((selected ? "[Equipped] " : "") + passive.displayName()).withStyle(nameColor))
-            .lore(t("gui.detail.passive_for", skillName(passive.skillType())).copy().withStyle(ChatFormatting.GRAY))
+        boolean selected = SkillManager.getInstance().isPassiveEquipped(player, passive);
+        ChatFormatting nameColor = selected ? ChatFormatting.GOLD : isUnlocked(player, passive) ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY;
+        GuiItem builder = item(isUnlocked(player, passive) ? passiveIcon(passive) : Items.BARRIER)
+            .name(selected ? equippedName(passive.displayName()) : Component.literal(passive.displayName()).withStyle(nameColor))
+            .lore(selected ? t("gui.loadout.equipped_tag").copy().withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD) : t("gui.detail.passive_for", skillName(passive.skillType())).copy().withStyle(ChatFormatting.GRAY))
             .lore(Component.empty());
-        for (Component line : passiveDescription(passive, level)) {
+        for (Component line : passiveDescription(player, passive, level)) {
             builder.lore(line);
         }
         return builder;
@@ -1155,20 +1008,13 @@ public final class NeoForgeSkillGuiFactory {
             .lore(t("gui.detail.passive_for", skillName(skillType)).copy().withStyle(ChatFormatting.GRAY))
             .lore(Component.empty());
 
-        PassiveType next = passives.getFirst();
-        for (PassiveType passive : passives) {
-            if (passive.unlockLevel() < next.unlockLevel()) {
-                next = passive;
-            }
-        }
-        builder.lore(t("gui.passive.locked_until", next.displayName(), next.unlockLevel()).copy().withStyle(ChatFormatting.RED));
-        builder.lore(t("gui.ability.next.passive", next.unlockLevel(), passiveValue(next, next.unlockLevel())).copy().withStyle(ChatFormatting.AQUA));
+        builder.lore(t("gui.passive.locked_prestige").copy().withStyle(ChatFormatting.RED));
         return builder;
     }
 
     private static GuiItem buildActiveItem(ServerPlayer player, SkillType skillType, int level, ActiveAbilityTracker tracker) {
         AbilityType selected = SkillManager.getInstance().getSelectedAbility(player, skillType);
-        GuiItem builder = item(selected == null ? Items.BARRIER : activeIcon(selected))
+        GuiItem builder = item(selected == null ? Items.LIGHT_GRAY_DYE : activeIcon(selected))
             .name(t("gui.section.active").copy().withStyle(ChatFormatting.RED))
             .lore(t("gui.detail.active_for", skillName(skillType)).copy().withStyle(ChatFormatting.GRAY))
             .lore((selected == null
@@ -1192,22 +1038,16 @@ public final class NeoForgeSkillGuiFactory {
             return builder;
         }
 
-        AbilityType next = abilities.getFirst();
-        for (AbilityType ability : abilities) {
-            if (ability.unlockLevel() < next.unlockLevel()) {
-                next = ability;
-            }
-        }
-        builder.lore(t("gui.active.locked_until", next.displayName(), next.unlockLevel()).copy().withStyle(ChatFormatting.RED));
-        builder.lore(t("gui.ability.next.active", next.unlockLevel(), activeValue(next, next.unlockLevel())).copy().withStyle(ChatFormatting.AQUA));
+        builder.lore(t("gui.active.locked_prestige").copy().withStyle(ChatFormatting.RED));
         return builder;
     }
 
     private static GuiItem buildActiveAbilityItem(ServerPlayer player, AbilityType ability, int level, ActiveAbilityTracker tracker) {
         boolean selected = SkillManager.getInstance().getSelectedAbility(player, ability.skillType()) == ability;
-        GuiItem builder = item(activeIcon(ability))
-            .name(Component.literal((selected ? "[Equipped] " : "") + ability.displayName()).withStyle(selected ? ChatFormatting.GOLD : ChatFormatting.RED))
-            .lore(t("gui.detail.active_for", skillName(ability.skillType())).copy().withStyle(ChatFormatting.GRAY))
+        boolean unlocked = isUnlocked(player, ability);
+        GuiItem builder = item(unlocked ? activeIcon(ability) : Items.BARRIER)
+            .name(selected ? equippedName(ability.displayName()) : Component.literal(ability.displayName()).withStyle(selected ? ChatFormatting.GOLD : unlocked ? ChatFormatting.RED : ChatFormatting.DARK_GRAY))
+            .lore(selected ? t("gui.loadout.equipped_tag").copy().withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD) : t("gui.detail.active_for", skillName(ability.skillType())).copy().withStyle(ChatFormatting.GRAY))
             .lore(Component.empty());
         for (Component line : activeDescription(player, ability, level, tracker)) {
             builder.lore(line);
@@ -1233,6 +1073,8 @@ public final class NeoForgeSkillGuiFactory {
             case TRAINING -> Items.EXPERIENCE_BOTTLE;
             case CAPTURE -> Items.ENDER_EYE;
             case BREEDING -> Items.CAKE;
+            case ENCHANTING -> Items.LAPIS_LAZULI;
+            case RIDING -> Items.SADDLE;
         };
     }
 
@@ -1264,6 +1106,7 @@ public final class NeoForgeSkillGuiFactory {
             case WARM_NEST -> Items.CAMPFIRE;
             case NURTURING -> Items.CAKE;
             case PERFECT_POTENTIAL -> Items.NETHER_STAR;
+            default -> PerkCatalog.icon(passive);
         };
     }
 
@@ -1289,7 +1132,7 @@ public final class NeoForgeSkillGuiFactory {
             case INTENSIVE_TRAINING -> Items.ENCHANTED_BOOK;
             case BLACK_FLASH -> Items.BLACK_DYE;
             case IRON_GUARD -> Items.SHIELD;
-            default -> activeIcon(ability.skillType());
+            default -> PerkCatalog.hasCatalogDescription(ability) ? PerkCatalog.icon(ability) : activeIcon(ability.skillType());
         };
     }
 
@@ -1309,8 +1152,19 @@ public final class NeoForgeSkillGuiFactory {
         return switch (ability) {
             case GROWTH_PULSE, GREEN_TERRA, COACHS_FOCUS, INTENSIVE_TRAINING, BLACK_FLASH, IRON_GUARD ->
                 t("gui.active.ability." + ability.name().toLowerCase() + ".desc").copy().withStyle(ChatFormatting.DARK_GRAY);
-            default -> activeOverview(ability.skillType());
+            default -> PerkCatalog.hasCatalogDescription(ability)
+                ? PerkCatalog.description(ability).copy().withStyle(ChatFormatting.DARK_GRAY)
+                : activeOverview(ability.skillType());
         };
+    }
+
+    private static boolean isUnlocked(ServerPlayer player, SkillPerk perk) {
+        return SkillManager.getInstance().isUnlocked(player, perk);
+    }
+
+    private static Component equippedName(String name) {
+        return Component.literal("✔ ").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD)
+            .append(Component.literal(name).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
     }
 
     private static Component t(String key, Object... args) {
@@ -1323,7 +1177,7 @@ public final class NeoForgeSkillGuiFactory {
     }
 
     private static double mcmmoDoubleDropChance(int level) {
-        return Math.min(100.0, level * 0.1);
+        return SkillTables.curve(level, 50.0);
     }
 
     private static GuiItem item(Item item) {
@@ -1339,6 +1193,10 @@ public final class NeoForgeSkillGuiFactory {
             this.stack = new ItemStack(item);
         }
 
+        private GuiItem(ItemStack stack) {
+            this.stack = stack;
+        }
+
         private GuiItem name(Component name) {
             this.stack.set(DataComponents.ITEM_NAME, name);
             return this;
@@ -1346,6 +1204,11 @@ public final class NeoForgeSkillGuiFactory {
 
         private GuiItem lore(Component line) {
             this.lore.add(line);
+            return this;
+        }
+
+        private GuiItem glow() {
+            this.stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
             return this;
         }
 
