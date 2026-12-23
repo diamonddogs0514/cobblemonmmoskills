@@ -5,6 +5,7 @@ import java.util.List;
 import jp.foxhound.cobblemonmmoskills.skill.AbilityActivation;
 import jp.foxhound.cobblemonmmoskills.skill.AbilityActivationMode;
 import jp.foxhound.cobblemonmmoskills.skill.AbilityType;
+import jp.foxhound.cobblemonmmoskills.skill.Messages;
 import jp.foxhound.cobblemonmmoskills.skill.PassiveType;
 import jp.foxhound.cobblemonmmoskills.skill.PerkCatalog;
 import jp.foxhound.cobblemonmmoskills.skill.SkillManager;
@@ -52,7 +53,7 @@ public record PerkView(SkillPerk perk, boolean unlocked, boolean equipped, Item 
             details.add(AbilityActivation.line(ability.skillType()).copy().withStyle(ChatFormatting.GRAY));
         }
         if (!unlocked) {
-            details.add(t("loadout.locked").withStyle(ChatFormatting.RED));
+            details.add(t("loadout.locked", Messages.skill(perk.skillType())).withStyle(ChatFormatting.RED));
         }
         return new PerkView(perk, unlocked, equipped, unlocked ? PerkCatalog.icon(perk) : Items.BARRIER, details);
     }

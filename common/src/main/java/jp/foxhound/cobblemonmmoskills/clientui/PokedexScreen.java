@@ -11,6 +11,7 @@ import jp.foxhound.cobblemonmmoskills.network.SkillTreeNetwork.ShowTree;
 import jp.foxhound.cobblemonmmoskills.network.SkillTreeNetwork.Skill;
 import jp.foxhound.cobblemonmmoskills.network.SkillTreeNetwork.View;
 import jp.foxhound.cobblemonmmoskills.skill.AbilityType;
+import jp.foxhound.cobblemonmmoskills.skill.Messages;
 import jp.foxhound.cobblemonmmoskills.skill.PassiveType;
 import jp.foxhound.cobblemonmmoskills.skill.SkillPerk;
 import jp.foxhound.cobblemonmmoskills.skill.SkillType;
@@ -159,6 +160,11 @@ public abstract class PokedexScreen extends Screen {
             }
         }
         return data.skills().get(0);
+    }
+
+    /** The skill's name without its prestige badge. */
+    protected static Component plainName(String skill) {
+        return Messages.skill(SkillType.valueOf(skill));
     }
 
     protected void send(Action action, String perk, String other) {

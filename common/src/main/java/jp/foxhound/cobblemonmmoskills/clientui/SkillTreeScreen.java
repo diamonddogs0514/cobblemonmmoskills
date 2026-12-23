@@ -67,7 +67,7 @@ public final class SkillTreeScreen extends PokedexScreen {
         addButton(1, 4, Component.translatable("gui.cobblemonmmoskills.prestige.button"), BUTTON_ORANGE, skill.canPrestige(),
             skill.canPrestige() ? null : data.prestigeInfo().get(0), () -> open(new PrestigeScreen(data)));
         addButton(2, 4, Component.translatable("gui.cobblemonmmoskills.tree.lottery", skill.tickets()), BUTTON_GREEN, true,
-            Component.translatable("gui.cobblemonmmoskills.lottery.ticket_desc"), () -> open(new LotteryScreen(data)));
+            Component.translatable("gui.cobblemonmmoskills.lottery.ticket_desc", plainName(skill.id())), () -> open(new LotteryScreen(data)));
         addButton(3, 4, Component.translatable("gui.cobblemonmmoskills.tree.leaderboard"), BUTTON_BLUE, true,
             Component.translatable("gui.cobblemonmmoskills.detail.leaderboard_desc", skill.name()),
             () -> send(Action.RANKING, "", String.valueOf(Leaderboard.tabForSkill(SkillType.valueOf(skill.id())))));
@@ -223,7 +223,7 @@ public final class SkillTreeScreen extends PokedexScreen {
             lines.add(Component.translatable("gui.cobblemonmmoskills.prestige.ready").withStyle(ChatFormatting.LIGHT_PURPLE));
         }
         if (skill.tickets() > 0) {
-            lines.add(Component.translatable("gui.cobblemonmmoskills.lottery.ticket_count", skill.tickets()).withStyle(ChatFormatting.GOLD));
+            lines.add(Component.translatable("gui.cobblemonmmoskills.lottery.ticket_count", plainName(skill.id()), skill.tickets()).withStyle(ChatFormatting.GOLD));
         }
         return lines;
     }

@@ -81,7 +81,7 @@ public final class LotteryScreen extends PokedexScreen {
         boolean empty = locked().isEmpty();
         Component label = shaking() ? Component.translatable("gui.cobblemonmmoskills.lottery.spinning")
             : empty ? Component.translatable("gui.cobblemonmmoskills.lottery.pool_empty")
-            : tickets <= 0 ? Component.translatable("gui.cobblemonmmoskills.lottery.no_ticket")
+            : tickets <= 0 ? Component.translatable("gui.cobblemonmmoskills.lottery.no_ticket", plainName(data.selected()))
             : Component.translatable(won == null ? "gui.cobblemonmmoskills.lottery.draw" : "gui.cobblemonmmoskills.lottery.draw_again");
         addButton(1, 2, label, BUTTON_RED, !shaking() && !waiting && !empty && tickets > 0, null, this::draw);
     }
@@ -130,7 +130,7 @@ public final class LotteryScreen extends PokedexScreen {
         int type = typeColor(data.selected());
 
         // The ticket counter, then the stage the ball stands on.
-        Component tickets = Component.translatable("gui.cobblemonmmoskills.lottery.ticket_count", selected().tickets());
+        Component tickets = Component.translatable("gui.cobblemonmmoskills.lottery.ticket_count", plainName(data.selected()), selected().tickets());
         card(graphics, displayLeft() + 5, displayTop() + 5, font.width(tickets) + 10, 14, GOLD, CARD);
         graphics.drawString(font, tickets, displayLeft() + 10, displayTop() + 8, GOLD);
         for (int i = 0; i < 6; i++) {

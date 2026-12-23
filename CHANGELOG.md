@@ -3,7 +3,7 @@
 ## 3.0.0
 
 ### Added
-- **Prestige.** At Lv.100 a skill can be prestiged (`/mmoskills prestige <skill>`, or from the GUI). This resets its level and gives one **lottery ticket** for that skill. Spend it on the lottery screen (from the skill menu, or `/mmoskills lottery <skill>`): a Poke Ball shakes three times and unlocks one random passive or active ability you don't own yet, never a duplicate. Each star gives +1% skill XP, and at ★3 the skill gets a second passive slot. The cap is ★20, and every star has its own badge, colour and title.
+- **Prestige.** At Lv.100 a skill can be prestiged (`/mmoskills prestige <skill>`, or from the GUI). This resets its level and gives one **lottery ticket** that only works for that skill. Spend it on the lottery screen (from the skill menu, or `/mmoskills lottery <skill>`): a Poke Ball shakes three times and unlocks one random passive or active ability you don't own yet, never a duplicate. Each star gives +1% skill XP, and at ★3 the skill gets a second passive slot. The cap is ★20, and every star has its own badge, colour and title.
 - Prestige leaderboard: `/mmoskills stats leaderboard`.
 - New skills: **Enchanting** (enchanting tables and anvil book merges) and **Riding** (riding Pokemon).
 - Every skill now has a base passive and a base active, plus a pool of abilities that prestige unlocks. There are more than 60 new passives and 16 new actives in all. Examples: Vein Sense, Wide Breaker, Earthmover, Fossil Hunter, Shiny Charm, Shiny Sense, Pokedex Hunter, Hidden Talent, Lucky Egg, Volley, Whirlwind, Counter Stance, Field Repair, Salvage, Flux Mining, Insight, Endless Ride.

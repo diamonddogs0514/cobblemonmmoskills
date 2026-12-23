@@ -213,6 +213,44 @@ public class PerkGameTests {
         helper.succeed();
     }
 
+    /** A ticket belongs to the skill that was prestiged: no other skill can use it, and it only unlocks that skill's perks. */
+    @GameTest(template = EMPTY)
+    public void aTicketOnlyWorksForItsOwnSkill(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        setLevel(player, SkillType.MINING, 100);
+        helper.assertTrue(manager().prestige(player, SkillType.MINING).ticketGranted(), "no ticket");
+        for (SkillType skill : SkillType.values()) {
+            boolean own = skill == SkillType.MINING;
+            helper.assertTrue(profile(player).getTickets(skill) == (own ? 1 : 0), skill + " has the wrong number of tickets");
+            if (!own) {
+                helper.assertTrue(manager().drawLottery(player, skill) == null, skill + " used a Mining ticket");
+            }
+        }
+        SkillPerk drawn = manager().drawLottery(player, SkillType.MINING);
+        helper.assertTrue(drawn != null && drawn.skillType() == SkillType.MINING, "the Mining ticket drew " + drawn);
+        helper.succeed();
+    }
+
+    /** Exactly the table's XP, once per block. */
+    @GameTest(template = EMPTY)
+    public void eachMinedBlockGivesItsXpOnce(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_PICKAXE));
+        double expected = 0.0;
+        int x = 1;
+        for (var block : java.util.List.of(Blocks.STONE, Blocks.COAL_ORE, Blocks.IRON_ORE, Blocks.DEEPSLATE_DIAMOND_ORE)) {
+            BlockPos pos = new BlockPos(x++, 2, 3);
+            helper.setBlock(pos, block);
+            helper.assertTrue(player.gameMode.destroyBlock(helper.absolutePos(pos)), block + " was not broken");
+            expected += SkillTables.miningSkillXp(block);
+        }
+        double total = expected;
+        helper.runAfterDelay(CONFIRM_TICKS + 5, () -> {
+            helper.assertTrue(totalXp(player, SkillType.MINING) == total, "expected " + total + " XP, got " + totalXp(player, SkillType.MINING));
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = EMPTY)
     public void lotteryDrawsEveryPerkOnceWithoutDuplicates(GameTestHelper helper) {
         ServerPlayer player = player(helper);
