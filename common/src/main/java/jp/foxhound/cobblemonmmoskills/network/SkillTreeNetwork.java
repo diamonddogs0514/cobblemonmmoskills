@@ -2,6 +2,7 @@ package jp.foxhound.cobblemonmmoskills.network;
 
 import java.util.ArrayList;
 import java.util.List;
+import jp.foxhound.cobblemonmmoskills.config.SkillConfig;
 import jp.foxhound.cobblemonmmoskills.gui.PerkView;
 import jp.foxhound.cobblemonmmoskills.skill.AbilityType;
 import jp.foxhound.cobblemonmmoskills.skill.Leaderboard;
@@ -172,12 +173,15 @@ public final class SkillTreeNetwork {
     public record Rank(int rank, java.util.UUID player, String name, boolean self, int stars, int level, List<Component> details) {
     }
 
-    /** Server to client: a leaderboard tab: the best players, then the viewer if they are further down. */
-    public record ShowRanking(int tab, List<Rank> rows) implements CustomPacketPayload {
+    /** Server to client: a leaderboard tab: the best players, then the viewer if they are further down.
+     * {@code skills} are the skills that have a tab on this server. */
+    public record ShowRanking(int tab, List<SkillType> skills, List<Rank> rows) implements CustomPacketPayload {
         public static final Type<ShowRanking> TYPE = new Type<>(id("show_ranking"));
         public static final StreamCodec<RegistryFriendlyByteBuf, ShowRanking> CODEC = StreamCodec.of(
             (buf, payload) -> {
                 buf.writeVarInt(payload.tab);
+                buf.writeVarInt(payload.skills.size());
+                payload.skills.forEach(buf::writeEnum);
                 buf.writeVarInt(payload.rows.size());
                 for (Rank row : payload.rows) {
                     buf.writeVarInt(row.rank);
@@ -191,12 +195,16 @@ public final class SkillTreeNetwork {
             },
             buf -> {
                 int tab = buf.readVarInt();
+                List<SkillType> skills = new ArrayList<>();
+                for (int i = buf.readVarInt(); i > 0; i--) {
+                    skills.add(buf.readEnum(SkillType.class));
+                }
                 List<Rank> rows = new ArrayList<>();
                 for (int i = buf.readVarInt(); i > 0; i--) {
                     rows.add(new Rank(buf.readVarInt(), buf.readUUID(), buf.readUtf(), buf.readBoolean(), buf.readVarInt(),
                         buf.readVarInt(), readLines(buf)));
                 }
-                return new ShowRanking(tab, rows);
+                return new ShowRanking(tab, skills, rows);
             }
         );
 
@@ -257,11 +265,21 @@ public final class SkillTreeNetwork {
     }
 
     public static boolean open(ServerPlayer player, SkillType skillType) {
-        return send(player, snapshot(player, skillType, View.TREE));
+        return show(player, skillType, View.TREE);
     }
 
     public static boolean openLottery(ServerPlayer player, SkillType skillType) {
-        return send(player, snapshot(player, skillType, View.LOTTERY));
+        return show(player, skillType, View.LOTTERY);
+    }
+
+    /** Shows the skill, or the first enabled one when the server has turned it off. */
+    private static boolean show(ServerPlayer player, SkillType skillType, View view) {
+        List<SkillType> enabled = SkillConfig.enabledSkills();
+        if (enabled.isEmpty()) {
+            player.sendSystemMessage(Messages.of("skill.all_disabled"));
+            return true;
+        }
+        return send(player, snapshot(player, enabled.contains(skillType) ? skillType : enabled.get(0), view));
     }
 
     public static boolean openRanking(ServerPlayer player, int tab) {
@@ -281,7 +299,7 @@ public final class SkillTreeNetwork {
         SkillManager manager = SkillManager.getInstance();
         PlayerSkillProfile profile = manager.getProfile(player);
         List<Skill> skills = new ArrayList<>();
-        for (SkillType type : SkillType.values()) {
+        for (SkillType type : SkillConfig.enabledSkills()) {
             skills.add(Skill.of(profile, type));
         }
         List<Perk> perks = new ArrayList<>();
@@ -297,6 +315,10 @@ public final class SkillTreeNetwork {
         Action action = parse(Action.class, click.action());
         SkillType skillType = parse(SkillType.class, click.skill());
         if (action == null || skillType == null) {
+            return;
+        }
+        if (!SkillConfig.isEnabled(skillType) && action != Action.DRAW_SEEN && action != Action.RANKING && action != Action.OPEN) {
+            refresh(player, skillType); // turned off while the screen was open
             return;
         }
         SkillPerk perk = parsePerk(skillType, click.perk());
@@ -328,7 +350,7 @@ public final class SkillTreeNetwork {
     }
 
     private static void refresh(ServerPlayer player, SkillType skillType) {
-        send(player, snapshot(player, skillType, View.REFRESH));
+        show(player, skillType, View.REFRESH);
     }
 
     /** Draws at once and tells the client, which reveals it with an animation. The announcement waits for that. */
@@ -357,7 +379,9 @@ public final class SkillTreeNetwork {
         }
     }
 
-    public static ShowRanking ranking(ServerPlayer player, int tab) {
+    public static ShowRanking ranking(ServerPlayer player, int requestedTab) {
+        SkillType requested = Leaderboard.skillForTab(requestedTab);
+        int tab = requested == null || SkillConfig.isEnabled(requested) ? requestedTab : Leaderboard.OVERALL_TAB;
         List<java.util.Map.Entry<java.util.UUID, PlayerSkillProfile>> ranked = new ArrayList<>(SkillPersistentState.get(player.server).entries());
         ranked.sort(java.util.Map.Entry.comparingByValue(Leaderboard.bestFirst(tab)));
         List<Rank> rows = new ArrayList<>();
@@ -371,7 +395,7 @@ public final class SkillTreeNetwork {
                     Leaderboard.stars(profile, skillType), Leaderboard.level(profile, skillType), Leaderboard.entryLore(profile, tab)));
             }
         }
-        return new ShowRanking(tab, rows);
+        return new ShowRanking(tab, SkillConfig.enabledSkills(), rows);
     }
 
     private static SkillPerk parsePerk(SkillType skillType, String name) {

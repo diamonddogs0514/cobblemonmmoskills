@@ -23,6 +23,8 @@
   "message.cobblemonmmoskills.xp_progress": "%s +%s XP | Lv.%s | %s/%s",
   "message.cobblemonmmoskills.xp_progress.max": "%s +%s XP | Lv.%s | MAX",
   "message.cobblemonmmoskills.locked": "%s はまだ解放されていません。スキルをプレステージすると解放されます。",
+  "message.cobblemonmmoskills.skill.disabled": "%s はこのサーバーでは無効になっています。",
+  "message.cobblemonmmoskills.skill.all_disabled": "このサーバーではすべてのスキルが無効になっています。",
   "message.cobblemonmmoskills.perk.passive": "パッシブ",
   "message.cobblemonmmoskills.perk.active": "アクティブ",
   "message.cobblemonmmoskills.training.facility_ace": "Facility Ace：ボーナスのバトルポイントを獲得！",

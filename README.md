@@ -44,6 +44,22 @@ The mods in the "Other" row are already required by Cobblemon.
 | `/mining`, `/herbalism`, `/training`, ... | Show one skill's stats |
 | `/mmoskills reset self` | Reset your own skills |
 | `/mmoskills admin ...` | Admin commands such as `addxp` and `setlevel` (permission level 2) |
+| `/mmoskills reload` | Read the config file again (permission level 2, also from the console) |
+
+## Configuration
+
+The server creates `config/cobblemonmmoskills.json` on its first start. Set a skill to `false` to turn it off:
+
+```json
+{
+  "skills": {
+    "mining": true,
+    "woodcutting": false
+  }
+}
+```
+
+(The real file lists every skill.) Restart the server or run `/mmoskills reload` to apply it. A disabled skill gives no XP and no effects, and it is hidden from the skill tree, the leaderboards and the commands. Its levels and unlocks are kept, so nothing is lost if you turn it on again. Only the server's file matters; in single player, that is your own.
 
 ## Building
 

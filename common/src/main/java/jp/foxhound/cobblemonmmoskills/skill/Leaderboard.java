@@ -1,5 +1,6 @@
 package jp.foxhound.cobblemonmmoskills.skill;
 
+import jp.foxhound.cobblemonmmoskills.config.SkillConfig;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -106,13 +107,13 @@ public final class Leaderboard {
         return lore;
     }
 
-    /** Stars in one skill, or the total over all skills when {@code skillType} is null. */
+    /** Stars in one skill, or the total over all enabled skills when {@code skillType} is null. */
     public static int stars(PlayerSkillProfile profile, SkillType skillType) {
         if (skillType != null) {
             return profile.getPrestige(skillType);
         }
         int total = 0;
-        for (SkillType type : SkillType.values()) {
+        for (SkillType type : SkillConfig.enabledSkills()) {
             total += profile.getPrestige(type);
         }
         return total;
@@ -123,7 +124,7 @@ public final class Leaderboard {
             return profile.getProgress(skillType).level();
         }
         int total = 0;
-        for (SkillType type : SkillType.values()) {
+        for (SkillType type : SkillConfig.enabledSkills()) {
             total += profile.getProgress(type).level();
         }
         return total;
@@ -134,7 +135,7 @@ public final class Leaderboard {
             return profile.getProgress(skillType).totalXp();
         }
         double total = 0.0;
-        for (SkillType type : SkillType.values()) {
+        for (SkillType type : SkillConfig.enabledSkills()) {
             total += profile.getProgress(type).totalXp();
         }
         return total;

@@ -67,25 +67,36 @@ public final class LeaderboardScreen extends PokedexScreen {
             : new ItemStack(tab == Leaderboard.STARS_TAB ? Items.NETHER_STAR : Items.GOLD_BLOCK);
     }
 
-    private int tabX(int tab) {
-        return displayLeft() + 4 + tab % TAB_COLUMNS * TAB;
+    /** The overall tab, one per skill the server uses, then the total stars. */
+    private List<Integer> tabs() {
+        List<Integer> tabs = new ArrayList<>();
+        tabs.add(Leaderboard.OVERALL_TAB);
+        ranking.skills().forEach(skill -> tabs.add(Leaderboard.tabForSkill(skill)));
+        tabs.add(Leaderboard.STARS_TAB);
+        return tabs;
     }
 
-    private int tabY(int tab) {
-        return displayTop() + 4 + tab / TAB_COLUMNS * TAB;
+    private int tabX(int place) {
+        return displayLeft() + 4 + place % TAB_COLUMNS * TAB;
+    }
+
+    private int tabY(int place) {
+        return displayTop() + 4 + place / TAB_COLUMNS * TAB;
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         List<Component> tip = null;
-        for (int tab = 0; tab < Leaderboard.TAB_COUNT; tab++) {
+        List<Integer> tabs = tabs();
+        for (int place = 0; place < tabs.size(); place++) {
+            int tab = tabs.get(place);
             SkillType skill = Leaderboard.skillForTab(tab);
             int type = skill == null ? BUTTON_ORANGE : typeColor(skill.name());
-            boolean hover = inside(mouseX, mouseY, tabX(tab), tabY(tab), TAB - 2, TAB - 2);
+            boolean hover = inside(mouseX, mouseY, tabX(place), tabY(place), TAB - 2, TAB - 2);
             boolean chosen = tab == ranking.tab();
-            card(graphics, tabX(tab), tabY(tab), TAB - 2, TAB - 2, chosen ? WHITE : CARD_EDGE, chosen ? shade(type, 0.75F) : hover ? CARD_HOVER : CARD);
-            graphics.renderItem(tabIcon(tab), tabX(tab) + 2, tabY(tab) + 2);
+            card(graphics, tabX(place), tabY(place), TAB - 2, TAB - 2, chosen ? WHITE : CARD_EDGE, chosen ? shade(type, 0.75F) : hover ? CARD_HOVER : CARD);
+            graphics.renderItem(tabIcon(tab), tabX(place) + 2, tabY(place) + 2);
             if (hover) {
                 tip = List.of(tabName(tab));
             }
@@ -152,8 +163,10 @@ public final class LeaderboardScreen extends PokedexScreen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        for (int tab = 0; tab < Leaderboard.TAB_COUNT; tab++) {
-            if (inside(mouseX, mouseY, tabX(tab), tabY(tab), TAB - 2, TAB - 2)) {
+        List<Integer> tabs = tabs();
+        for (int place = 0; place < tabs.size(); place++) {
+            int tab = tabs.get(place);
+            if (inside(mouseX, mouseY, tabX(place), tabY(place), TAB - 2, TAB - 2)) {
                 clickSound();
                 send(Action.RANKING, "", String.valueOf(tab));
                 return true;

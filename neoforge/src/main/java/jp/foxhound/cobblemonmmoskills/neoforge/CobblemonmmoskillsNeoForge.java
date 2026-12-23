@@ -2,6 +2,7 @@ package jp.foxhound.cobblemonmmoskills.neoforge;
 
 import jp.foxhound.cobblemonmmoskills.Cobblemonmmoskills;
 import jp.foxhound.cobblemonmmoskills.command.SkillCommand;
+import jp.foxhound.cobblemonmmoskills.config.SkillConfig;
 import jp.foxhound.cobblemonmmoskills.skill.SkillManager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
@@ -26,6 +27,7 @@ public final class CobblemonmmoskillsNeoForge {
     public CobblemonmmoskillsNeoForge(IEventBus modBus) {
         NeoForgeRegistration.init(modBus, net.neoforged.fml.loading.FMLEnvironment.dist.isClient());
 
+        SkillConfig.init(net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get());
         modBus.addListener(this::onCommonSetup);
 
         NeoForge.EVENT_BUS.addListener(this::onBlockBreak);

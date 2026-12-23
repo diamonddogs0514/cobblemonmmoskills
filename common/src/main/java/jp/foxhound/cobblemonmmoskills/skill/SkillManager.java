@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import jp.foxhound.cobblemonmmoskills.config.SkillConfig;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -848,7 +849,19 @@ public final class SkillManager {
         return previousTick != null && tick - previousTick <= 2L;
     }
 
+    /** Tells the player when the server has turned the skill off. */
+    private static boolean refuseDisabled(ServerPlayer player, SkillType skillType) {
+        if (SkillConfig.isEnabled(skillType)) {
+            return false;
+        }
+        player.sendSystemMessage(Messages.of("skill.disabled", Messages.skill(skillType)));
+        return true;
+    }
+
     public boolean selectActiveAbility(ServerPlayer player, AbilityType ability) {
+        if (refuseDisabled(player, ability.skillType())) {
+            return false;
+        }
         PlayerSkillProfile playerProfile = profile(player);
         if (!playerProfile.isUnlocked(ability)) {
             player.sendSystemMessage(Messages.of("locked", ability.displayName()));
@@ -868,6 +881,9 @@ public final class SkillManager {
     }
 
     public boolean selectPassiveAbility(ServerPlayer player, PassiveType passive) {
+        if (refuseDisabled(player, passive.skillType())) {
+            return false;
+        }
         PlayerSkillProfile playerProfile = profile(player);
         if (!playerProfile.isUnlocked(passive)) {
             player.sendSystemMessage(Messages.of("locked", passive.displayName()));
@@ -917,6 +933,9 @@ public final class SkillManager {
     }
 
     private AbilityType selectedAbility(ServerPlayer player, SkillType skillType, int level) {
+        if (!SkillConfig.isEnabled(skillType)) {
+            return null;
+        }
         PlayerSkillProfile playerProfile = profile(player);
         AbilityType saved = playerProfile.getSelectedAbility(skillType);
         return saved != null && saved.skillType() == skillType && playerProfile.isUnlocked(saved) ? saved : null;
@@ -971,6 +990,9 @@ public final class SkillManager {
     public int awardSkillXp(ServerPlayer player, SkillType skillType, double xp) {
         PlayerSkillProfile profile = profile(player);
         SkillProgress progress = profile.getProgress(skillType);
+        if (!SkillConfig.isEnabled(skillType)) {
+            return progress.level();
+        }
         boolean alreadyMaxLevel = progress.level() >= SkillProgress.MAX_LEVEL;
         xp *= profile.xpMultiplier(skillType);
         boolean couldPrestige = profile.canPrestige(skillType);
@@ -1020,6 +1042,9 @@ public final class SkillManager {
 
     /** Every equipped (and unlocked) passive of the skill, oldest first. */
     public List<PassiveType> getSelectedPassives(ServerPlayer player, SkillType skillType) {
+        if (!SkillConfig.isEnabled(skillType)) {
+            return List.of();
+        }
         PlayerSkillProfile playerProfile = profile(player);
         List<PassiveType> equipped = new ArrayList<>();
         for (PassiveType passive : playerProfile.getSelectedPassives(skillType)) {
@@ -1032,7 +1057,7 @@ public final class SkillManager {
 
     public boolean isPassiveEquipped(ServerPlayer player, PassiveType passive) {
         PlayerSkillProfile playerProfile = profile(player);
-        return playerProfile.isPassiveSelected(passive) && playerProfile.isUnlocked(passive);
+        return SkillConfig.isEnabled(passive.skillType()) && playerProfile.isPassiveSelected(passive) && playerProfile.isUnlocked(passive);
     }
 
     public boolean isUnlocked(ServerPlayer player, SkillPerk perk) {
@@ -1048,7 +1073,7 @@ public final class SkillManager {
      */
     public PrestigeResult prestige(ServerPlayer player, SkillType skillType) {
         PlayerSkillProfile playerProfile = profile(player);
-        if (!playerProfile.canPrestige(skillType)) {
+        if (!SkillConfig.isEnabled(skillType) || !playerProfile.canPrestige(skillType)) {
             return null;
         }
 
@@ -1075,7 +1100,7 @@ public final class SkillManager {
     public SkillPerk drawLottery(ServerPlayer player, SkillType skillType) {
         PlayerSkillProfile playerProfile = profile(player);
         int tickets = playerProfile.getTickets(skillType);
-        if (tickets <= 0) {
+        if (tickets <= 0 || !SkillConfig.isEnabled(skillType)) {
             return null;
         }
         List<SkillPerk> candidates = playerProfile.lockedPerks(skillType);

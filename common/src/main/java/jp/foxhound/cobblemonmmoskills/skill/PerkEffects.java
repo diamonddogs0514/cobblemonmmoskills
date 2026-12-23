@@ -1061,7 +1061,7 @@ public final class PerkEffects {
         while (iterator.hasNext()) {
             CatalystStand stand = iterator.next().getValue();
             ServerPlayer owner = server.getPlayerList().getPlayer(stand.playerId());
-            if (owner == null || tick - stand.openedTick() > CATALYST_MEMORY_TICKS) {
+            if (owner == null || !jp.foxhound.cobblemonmmoskills.config.SkillConfig.isEnabled(SkillType.ALCHEMY) || tick - stand.openedTick() > CATALYST_MEMORY_TICKS) {
                 iterator.remove();
                 continue;
             }

@@ -6,8 +6,11 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import jp.foxhound.cobblemonmmoskills.config.SkillConfig;
 import jp.foxhound.cobblemonmmoskills.network.SkillTreeNetwork;
 import jp.foxhound.cobblemonmmoskills.state.SkillPersistentState;
 import jp.foxhound.cobblemonmmoskills.skill.AbilityType;
@@ -34,27 +37,38 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 
 public final class SkillCommand {
-    private static final List<String> SKILL_SUGGESTIONS = skillSuggestions(false);
-    private static final List<String> SKILL_OR_ALL_SUGGESTIONS = skillSuggestions(true);
-    private static final List<String> ABILITY_SUGGESTIONS = abilitySuggestions();
-
     private SkillCommand() {
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        var stats = Commands.literal("stats")
+            .executes(context -> showAll(context.getSource().getPlayerOrException()))
+            .then(Commands.literal("gui")
+                .executes(context -> openGui(context.getSource().getPlayerOrException())))
+            .then(Commands.literal("leaderboard")
+                .executes(context -> openLeaderboard(context.getSource().getPlayerOrException())));
+        for (SkillType skillType : SkillType.values()) {
+            stats.then(skillCommand(skillType));
+            if (skillType != SkillType.REPAIR) { // Repair has no shortcut of its own
+                dispatcher.register(skillCommand(skillType));
+            }
+        }
         dispatcher.register(Commands.literal("mmoskills")
-            .requires(source -> source.getPlayer() != null)
+            .requires(source -> source.getPlayer() != null || source.hasPermission(2))
+            .then(Commands.literal("reload")
+                .requires(source -> source.hasPermission(2))
+                .executes(context -> reload(context.getSource())))
             .executes(context -> openGui(context.getSource().getPlayerOrException()))
             .then(Commands.literal("activate")
                 .then(Commands.argument("skill", StringArgumentType.word())
-                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(SKILL_SUGGESTIONS, builder))
+                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(skillSuggestions(false), builder))
                     .executes(context -> activateSelected(
                         context.getSource().getPlayerOrException(),
                         StringArgumentType.getString(context, "skill")
                     ))))
             .then(Commands.literal("select")
                 .then(Commands.argument("ability", StringArgumentType.word())
-                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(ABILITY_SUGGESTIONS, builder))
+                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(abilitySuggestions(), builder))
                     .executes(context -> selectAbility(
                         context.getSource().getPlayerOrException(),
                         StringArgumentType.getString(context, "ability")
@@ -71,7 +85,7 @@ public final class SkillCommand {
                     ))))
             .then(Commands.literal("prestige")
                 .then(Commands.argument("skill", StringArgumentType.word())
-                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(SKILL_SUGGESTIONS, builder))
+                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(skillSuggestions(false), builder))
                     .executes(context -> prestigePreview(
                         context.getSource().getPlayerOrException(),
                         StringArgumentType.getString(context, "skill")
@@ -83,7 +97,7 @@ public final class SkillCommand {
                         )))))
             .then(Commands.literal("lottery")
                 .then(Commands.argument("skill", StringArgumentType.word())
-                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(SKILL_SUGGESTIONS, builder))
+                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(skillSuggestions(false), builder))
                     .executes(context -> openLottery(
                         context.getSource().getPlayerOrException(),
                         StringArgumentType.getString(context, "skill")
@@ -99,7 +113,7 @@ public final class SkillCommand {
                 .then(Commands.literal("setprestige")
                     .then(Commands.argument("target", EntityArgument.player())
                         .then(Commands.argument("skill", StringArgumentType.word())
-                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(SKILL_SUGGESTIONS, builder))
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(skillSuggestions(false), builder))
                             .then(Commands.argument("stars", IntegerArgumentType.integer(0, PlayerSkillProfile.MAX_PRESTIGE))
                                 .executes(context -> adminSetPrestige(
                                     context.getSource(),
@@ -110,7 +124,7 @@ public final class SkillCommand {
                 .then(Commands.literal("unlockall")
                     .then(Commands.argument("target", EntityArgument.player())
                         .then(Commands.argument("skill", StringArgumentType.word())
-                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(SKILL_OR_ALL_SUGGESTIONS, builder))
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(skillSuggestions(true), builder))
                             .executes(context -> adminUnlockAll(
                                 context.getSource(),
                                 EntityArgument.getPlayer(context, "target"),
@@ -119,7 +133,7 @@ public final class SkillCommand {
                 .then(Commands.literal("settickets")
                     .then(Commands.argument("target", EntityArgument.player())
                         .then(Commands.argument("skill", StringArgumentType.word())
-                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(SKILL_SUGGESTIONS, builder))
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(skillSuggestions(false), builder))
                             .then(Commands.argument("tickets", IntegerArgumentType.integer(0, 99))
                                 .executes(context -> adminSetTickets(
                                     context.getSource(),
@@ -130,7 +144,7 @@ public final class SkillCommand {
                 .then(Commands.literal("addxp")
                     .then(Commands.argument("target", EntityArgument.player())
                         .then(Commands.argument("skill", StringArgumentType.word())
-                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(SKILL_SUGGESTIONS, builder))
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(skillSuggestions(false), builder))
                             .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0.0))
                                 .executes(context -> adminAddXp(
                                     context.getSource(),
@@ -141,7 +155,7 @@ public final class SkillCommand {
                 .then(Commands.literal("setlevel")
                     .then(Commands.argument("target", EntityArgument.player())
                         .then(Commands.argument("skill", StringArgumentType.word())
-                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(SKILL_OR_ALL_SUGGESTIONS, builder))
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(skillSuggestions(true), builder))
                             .then(Commands.argument("level", IntegerArgumentType.integer(0, SkillProgress.MAX_LEVEL))
                                 .executes(context -> adminSetLevel(
                                     context.getSource(),
@@ -159,112 +173,20 @@ public final class SkillCommand {
                 .requires(source -> source.getPlayer() != null && source.hasPermission(2))
                 .then(Commands.literal("blackflash")
                     .executes(context -> debugBlackFlash(context.getSource().getPlayerOrException()))))
-            .then(Commands.literal("stats")
-                .executes(context -> showAll(context.getSource().getPlayerOrException()))
-                .then(Commands.literal("gui")
-                    .executes(context -> openGui(context.getSource().getPlayerOrException())))
-                .then(Commands.literal("leaderboard")
-                    .executes(context -> openLeaderboard(context.getSource().getPlayerOrException())))
-                .then(Commands.literal("mining")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.MINING)))
-                .then(Commands.literal("woodcutting")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.WOODCUTTING)))
-                .then(Commands.literal("excavation")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.EXCAVATION)))
-                .then(Commands.literal("acrobatics")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.ACROBATICS)))
-                .then(Commands.literal("fishing")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.FISHING)))
-                .then(Commands.literal("swords")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.SWORDS)))
-                .then(Commands.literal("axes")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.AXES)))
-                .then(Commands.literal("unarmed")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.UNARMED)))
-                .then(Commands.literal("archery")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.ARCHERY)))
-                .then(Commands.literal("herbalism")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.HERBALISM)))
-                .then(Commands.literal("alchemy")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.ALCHEMY)))
-                .then(Commands.literal("repair")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.REPAIR)))
-                .then(Commands.literal("smelting")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.SMELTING)))
-                .then(Commands.literal("training")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.TRAINING)))
-                .then(Commands.literal("capture")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.CAPTURE)))
-                .then(Commands.literal("breeding")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.BREEDING)))
-                .then(Commands.literal("enchanting")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.ENCHANTING)))
-                .then(Commands.literal("riding")
-                    .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.RIDING)))));
-        dispatcher.register(Commands.literal("mining")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.MINING)));
-        dispatcher.register(Commands.literal("woodcutting")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.WOODCUTTING)));
-        dispatcher.register(Commands.literal("excavation")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.EXCAVATION)));
-        dispatcher.register(Commands.literal("acrobatics")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.ACROBATICS)));
-        dispatcher.register(Commands.literal("fishing")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.FISHING)));
-        dispatcher.register(Commands.literal("swords")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.SWORDS)));
-        dispatcher.register(Commands.literal("axes")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.AXES)));
-        dispatcher.register(Commands.literal("unarmed")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.UNARMED)));
-        dispatcher.register(Commands.literal("archery")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.ARCHERY)));
-        dispatcher.register(Commands.literal("herbalism")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.HERBALISM)));
-        dispatcher.register(Commands.literal("alchemy")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.ALCHEMY)));
-        dispatcher.register(Commands.literal("smelting")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.SMELTING)));
-        dispatcher.register(Commands.literal("training")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.TRAINING)));
-        dispatcher.register(Commands.literal("capture")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.CAPTURE)));
-        dispatcher.register(Commands.literal("breeding")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.BREEDING)));
-        dispatcher.register(Commands.literal("enchanting")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.ENCHANTING)));
-        dispatcher.register(Commands.literal("riding")
-            .requires(source -> source.getPlayer() != null)
-            .executes(context -> showOne(context.getSource().getPlayerOrException(), SkillType.RIDING)));
+            .then(stats));
         dispatcher.register(Commands.literal("skills")
             .requires(source -> source.getPlayer() != null)
             .executes(context -> openGui(context.getSource().getPlayerOrException()))
             .then(Commands.literal("activate")
                 .then(Commands.argument("skill", StringArgumentType.word())
-                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(SKILL_SUGGESTIONS, builder))
+                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(skillSuggestions(false), builder))
                     .executes(context -> activateSelected(
                         context.getSource().getPlayerOrException(),
                         StringArgumentType.getString(context, "skill")
                     ))))
             .then(Commands.literal("select")
                 .then(Commands.argument("ability", StringArgumentType.word())
-                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(ABILITY_SUGGESTIONS, builder))
+                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(abilitySuggestions(), builder))
                     .executes(context -> selectAbility(
                         context.getSource().getPlayerOrException(),
                         StringArgumentType.getString(context, "ability")
@@ -275,15 +197,34 @@ public final class SkillCommand {
                     .executes(context -> debugBlackFlash(context.getSource().getPlayerOrException())))));
     }
 
-    private static int activateSelected(ServerPlayer player, String skillName) {
-        SkillType skillType;
-        try {
-            skillType = SkillType.valueOf(skillName.toUpperCase());
-        } catch (IllegalArgumentException exception) {
-            player.sendSystemMessage(Component.literal("Unknown skill: " + skillName));
+    /** Shows one skill. Players do not see the command while the skill is turned off. */
+    private static LiteralArgumentBuilder<CommandSourceStack> skillCommand(SkillType skillType) {
+        return Commands.literal(skillType.name().toLowerCase())
+            .requires(source -> source.getPlayer() != null && SkillConfig.isEnabled(skillType))
+            .executes(context -> showOne(context.getSource().getPlayerOrException(), skillType));
+    }
+
+    private static int reload(CommandSourceStack source) {
+        if (!SkillConfig.reload()) {
+            source.sendFailure(Component.literal("Could not read " + SkillConfig.file().getFileName()
+                + ", so nothing changed. The server log says what is wrong."));
             return 0;
         }
+        for (ServerPlayer player : source.getServer().getPlayerList().getPlayers()) {
+            source.getServer().getCommands().sendCommands(player);
+        }
+        List<String> disabled = Arrays.stream(SkillType.values()).filter(skillType -> !SkillConfig.isEnabled(skillType))
+            .map(SkillType::displayName).toList();
+        source.sendSuccess(() -> Component.literal("Skill config reloaded. "
+            + (disabled.isEmpty() ? "Every skill is enabled." : "Disabled: " + String.join(", ", disabled) + ".")), true);
+        return 1;
+    }
 
+    private static int activateSelected(ServerPlayer player, String skillName) {
+        SkillType skillType = parseSkill(player.createCommandSourceStack(), skillName);
+        if (skillType == null) {
+            return 0;
+        }
         return SkillManager.getInstance().activateSelectedAbility(player, skillType) ? 1 : 0;
     }
 
@@ -316,7 +257,7 @@ public final class SkillCommand {
     private static int showAll(ServerPlayer player) {
         PlayerSkillProfile profile = SkillManager.getInstance().getProfile(player);
         player.sendSystemMessage(Component.literal("== MMO Skills =="));
-        for (SkillType skillType : SkillType.values()) {
+        for (SkillType skillType : SkillConfig.enabledSkills()) {
             player.sendSystemMessage(formatOverviewLine(profile, skillType));
         }
         return 1;
@@ -505,7 +446,12 @@ public final class SkillCommand {
 
     private static SkillType parseSkill(CommandSourceStack source, String skillName) {
         try {
-            return SkillType.valueOf(skillName.toUpperCase());
+            SkillType skillType = SkillType.valueOf(skillName.toUpperCase());
+            if (!SkillConfig.isEnabled(skillType)) {
+                source.sendFailure(Messages.of("skill.disabled", Messages.skill(skillType)));
+                return null;
+            }
+            return skillType;
         } catch (IllegalArgumentException exception) {
             source.sendFailure(Component.literal("Unknown skill: " + skillName + ". Use names like mining, training, capture, or breeding."));
             return null;
@@ -767,7 +713,7 @@ public final class SkillCommand {
         if (includeAll) {
             suggestions.add("all");
         }
-        for (SkillType skillType : SkillType.values()) {
+        for (SkillType skillType : SkillConfig.enabledSkills()) {
             suggestions.add(skillType.name().toLowerCase());
         }
         return suggestions;
@@ -776,7 +722,9 @@ public final class SkillCommand {
     private static List<String> abilitySuggestions() {
         List<String> suggestions = new ArrayList<>();
         for (AbilityType ability : AbilityType.values()) {
-            suggestions.add(ability.name().toLowerCase());
+            if (SkillConfig.isEnabled(ability.skillType())) {
+                suggestions.add(ability.name().toLowerCase());
+            }
         }
         return suggestions;
     }

@@ -26,7 +26,8 @@ public class AllGameTests {
         BattleGameTests.class,
         CaptureGameTests.class,
         BreedingGameTests.class,
-        SkillTreeGameTests.class
+        SkillTreeGameTests.class,
+        SkillConfigGameTests.class
     ));
 
     static {

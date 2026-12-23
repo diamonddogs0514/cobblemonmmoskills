@@ -23,6 +23,8 @@
   "message.cobblemonmmoskills.xp_progress": "%s +%s XP | Lv.%s | %s/%s",
   "message.cobblemonmmoskills.xp_progress.max": "%s +%s XP | Lv.%s | MAX",
   "message.cobblemonmmoskills.locked": "%s is locked. Prestige the skill to unlock it.",
+  "message.cobblemonmmoskills.skill.disabled": "%s is turned off on this server.",
+  "message.cobblemonmmoskills.skill.all_disabled": "Every skill is turned off on this server.",
   "message.cobblemonmmoskills.perk.passive": "passive",
   "message.cobblemonmmoskills.perk.active": "active ability",
   "message.cobblemonmmoskills.training.facility_ace": "Facility Ace: you earned a bonus Battle Point!",

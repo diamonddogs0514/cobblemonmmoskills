@@ -13,6 +13,7 @@
 - Perks of the same skill no longer share an icon.
 - Black Flash now strikes with lightning, and landing one gives Absorption, Resistance, Regeneration II and Fire Resistance for 5 minutes.
 - Riding: Stamina Saver raises the mount's Stamina ride stat, Quick Recovery fully refills the mount's stamina at regular intervals, and Endless Ride keeps stamina full while active.
+- **Skills can be turned off.** Set a skill to `false` in `config/cobblemonmmoskills.json` on the server, then restart or run `/mmoskills reload` (also from the console). A disabled skill gives no XP and no effects, and disappears from the screens, commands and leaderboard totals. Players keep their levels and unlocks in case it is turned on again.
 - Admin command `/mmoskills admin settickets <player> <skill> <tickets>`.
 - Every active ability shows how to activate it (in the GUI and in `/mmoskills stats <skill>`).
 - Debug command `/mmoskills admin unlockall <player> <skill|all>` unlocks every passive and active.

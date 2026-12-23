@@ -12,9 +12,11 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import jp.foxhound.cobblemonmmoskills.clientui.PokedexScreen;
 import jp.foxhound.cobblemonmmoskills.clientui.SkillTreeScreen;
+import jp.foxhound.cobblemonmmoskills.config.SkillConfig;
 import jp.foxhound.cobblemonmmoskills.item.SkillBookItem;
 import jp.foxhound.cobblemonmmoskills.network.SkillTreeNetwork;
 import jp.foxhound.cobblemonmmoskills.skill.AbilityType;
+import jp.foxhound.cobblemonmmoskills.skill.Leaderboard;
 import jp.foxhound.cobblemonmmoskills.skill.PassiveType;
 import jp.foxhound.cobblemonmmoskills.skill.PerkCatalog;
 import jp.foxhound.cobblemonmmoskills.skill.PlayerSkillProfile;
@@ -205,6 +207,18 @@ public final class ClientCheck {
             && minecraft.screen == null && minecraft.player.tickCount > 20);
         step("read the cooldown again", this::readCooldown, () -> cooldown >= 0);
         step("no cooldown came along", () -> { }, () -> cooldown == 0);
+
+        step("a server without three skills", () -> onServer(player -> {
+            SkillConfig.setDisabled(java.util.Set.of(SkillType.MINING, SkillType.SMELTING, SkillType.BREEDING));
+            SkillTreeNetwork.open(player);
+        }), () -> tree() != null && data().skills().size() == SkillType.values().length - 3 && data().selected().equals("WOODCUTTING"));
+        shot("tree_disabled_skills");
+        step("its leaderboard", () -> button(3), () -> screen("LeaderboardScreen"));
+        step("the last tab is the total stars", () -> {
+            int last = SkillType.values().length - 3 + 1;
+            minecraft.screen.mouseClicked((int) call("tabX", last) + 5, (int) call("tabY", last) + 5, 0);
+        }, () -> ((SkillTreeNetwork.ShowRanking) field(minecraft.screen, "ranking")).tab() == Leaderboard.STARS_TAB);
+        shot("ranking_disabled_skills");
     }
 
     private void step(String name, Runnable action, BooleanSupplier done) {
