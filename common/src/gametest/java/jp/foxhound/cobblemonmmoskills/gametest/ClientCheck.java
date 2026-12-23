@@ -175,6 +175,12 @@ public final class ClientCheck {
         shot("prestige");
         back(SkillType.TRAINING);
 
+        step("settings", () -> button(4), () -> screen("SettingsScreen"));
+        shot("settings_on");
+        step("turn the level-up title off", this::clickSetting, () -> !data().levelUpTitle());
+        shot("settings_off");
+        back(SkillType.TRAINING);
+
         step("smallest window", () -> minecraft.getWindow().setWindowed(640, 480), () -> tree() != null && minecraft.getWindow().getGuiScaledWidth() == 320);
         shot("small_tree");
         step("small lottery", () -> button(2), () -> screen("LotteryScreen"));
@@ -185,6 +191,10 @@ public final class ClientCheck {
         back(SkillType.TRAINING);
         step("small leaderboard", () -> button(3), () -> screen("LeaderboardScreen"));
         shot("small_ranking");
+        back(SkillType.TRAINING);
+        step("small settings", () -> button(4), () -> screen("SettingsScreen"));
+        shot("small_settings");
+        step("turn it on again", this::clickSetting, () -> data().levelUpTitle());
         back(SkillType.TRAINING);
         step("small prestige", () -> button(1), () -> screen("PrestigeScreen"));
         shot("small_prestige");
@@ -238,12 +248,19 @@ public final class ClientCheck {
 
     /** Waits a few frames so the picture shows the current state. */
     private void shot(String name) {
-        step("draw " + name, () -> { }, () -> waited > 8);
+        step("draw " + name, () -> { }, () -> {
+            minecraft.getToasts().clear(); // Cobblemon's starter hint covers the corner
+            return waited > 8;
+        });
         step("screenshot " + name, () -> {
             Path file = minecraft.gameDirectory.toPath().resolve("screenshots").resolve(name + ".png");
             Screenshot.grab(minecraft.gameDirectory, name + ".png", minecraft.getMainRenderTarget(), message -> { });
             System.out.println("[clientcheck] " + file);
         }, () -> Files.exists(minecraft.gameDirectory.toPath().resolve("screenshots").resolve(name + ".png")));
+    }
+
+    private void clickSetting() {
+        minecraft.screen.mouseClicked(minecraft.screen.width / 2.0, minecraft.screen.height / 2.0 - 60, 0);
     }
 
     private void hover(PassiveType passive) {

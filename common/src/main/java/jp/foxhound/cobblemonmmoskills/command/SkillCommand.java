@@ -667,7 +667,7 @@ public final class SkillCommand {
             case HERBALISM -> "harvesting crops and plants";
             case ALCHEMY -> "brewing and collecting finished potions";
             case REPAIR -> "repairing damaged tools and gear at an anvil";
-            case SMELTING -> "taking finished smelted output from furnaces";
+            case SMELTING -> "taking smelted ores out of furnaces";
             case TRAINING -> "winning Cobblemon battles";
             case CAPTURE -> "successful pokemon captures";
             case BREEDING -> "egg collection and egg hatching";

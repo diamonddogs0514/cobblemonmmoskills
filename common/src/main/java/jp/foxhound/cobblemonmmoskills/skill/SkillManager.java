@@ -148,6 +148,13 @@ public final class SkillManager {
         }
     }
 
+    /** Stone, basalt and the like made by lava meeting water count as placed, so a generator gives no endless XP. Obsidian uses up its lava. */
+    public void onFluidFormedBlock(ServerLevel world, BlockPos pos, BlockState state) {
+        if (!state.is(Blocks.OBSIDIAN) && isPlacementTrackedBlock(state)) {
+            SkillPersistentState.get(world.getServer()).markPlayerPlaced(world, pos);
+        }
+    }
+
     public void onPistonBlocksMoved(Level world, List<BlockPos> movedFrom, Direction direction) {
         if (!(world instanceof ServerLevel serverWorld) || movedFrom.isEmpty()) {
             return;
@@ -925,6 +932,13 @@ public final class SkillManager {
         return true;
     }
 
+    /** Personal setting: whether a level-up shows the big title. The chat message and sound stay. */
+    public void setLevelUpTitle(ServerPlayer player, boolean shown) {
+        PlayerSkillProfile playerProfile = profile(player);
+        playerProfile.setLevelUpTitle(shown);
+        save(player, playerProfile);
+    }
+
     /** Type Specialist: the Pokémon type whose wins give the bonus (a Showdown id such as "fire"), or null to clear. */
     public void setTypeSpecialist(ServerPlayer player, String type) {
         PlayerSkillProfile playerProfile = profile(player);
@@ -990,7 +1004,7 @@ public final class SkillManager {
     public int awardSkillXp(ServerPlayer player, SkillType skillType, double xp) {
         PlayerSkillProfile profile = profile(player);
         SkillProgress progress = profile.getProgress(skillType);
-        if (!SkillConfig.isEnabled(skillType)) {
+        if (!SkillConfig.isEnabled(skillType) || xp <= 0.0) {
             return progress.level();
         }
         boolean alreadyMaxLevel = progress.level() >= SkillProgress.MAX_LEVEL;
@@ -1007,7 +1021,9 @@ public final class SkillManager {
 
         if (levelsGained > 0) {
             playLevelUpSound(player, levelsGained);
-            showLevelUpTitle(player, skillType, progress.level());
+            if (profile.showsLevelUpTitle()) {
+                showLevelUpTitle(player, skillType, progress.level());
+            }
             player.sendSystemMessage(Messages.of("level_up.chat", Messages.skill(skillType), progress.level()));
             if (!couldPrestige && profile.canPrestige(skillType)) {
                 player.sendSystemMessage(Messages.of("prestige.available", Messages.skill(skillType)));

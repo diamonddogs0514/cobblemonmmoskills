@@ -46,17 +46,27 @@ public final class SkillPersistentState extends SavedData {
     }
 
     public boolean reset(UUID playerId) {
-        boolean removed = profiles.remove(playerId) != null;
-        if (removed) {
+        PlayerSkillProfile removed = profiles.remove(playerId);
+        if (removed != null) {
+            keepSettings(playerId, removed);
             setDirty();
         }
-        return removed;
+        return removed != null;
+    }
+
+    /** A reset is about skill data; personal settings stay. */
+    private void keepSettings(UUID playerId, PlayerSkillProfile old) {
+        if (!old.showsLevelUpTitle()) {
+            getOrCreate(playerId).setLevelUpTitle(false);
+        }
     }
 
     public int resetAll() {
         int count = profiles.size();
         if (count > 0) {
+            Map<UUID, PlayerSkillProfile> old = Map.copyOf(profiles);
             profiles.clear();
+            old.forEach(this::keepSettings);
             setDirty();
         }
         return count;

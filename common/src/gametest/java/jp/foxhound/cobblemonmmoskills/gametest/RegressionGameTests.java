@@ -241,4 +241,28 @@ public class RegressionGameTests {
         }
         return 0;
     }
+
+    /** Stone from lava and water could be mined for XP forever. */
+    @GameTest(template = EMPTY)
+    public void stoneMadeByLavaGivesNoXp(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_PICKAXE));
+        helper.setBlock(SPOT.below(), Blocks.STONE);
+        helper.setBlock(SPOT, Blocks.WATER);
+        helper.setBlock(SPOT.above(), Blocks.LAVA); // flows down: stone
+        BlockPos basalt = new BlockPos(6, 2, 6);
+        helper.setBlock(basalt.below(), Blocks.SOUL_SOIL);
+        helper.setBlock(basalt.east(), Blocks.BLUE_ICE);
+        helper.setBlock(basalt, Blocks.LAVA);
+        helper.assertBlockPresent(Blocks.BASALT, basalt);
+        helper.startSequence()
+            .thenWaitUntil(() -> helper.assertBlockPresent(Blocks.STONE, SPOT))
+            .thenExecute(() -> {
+                helper.assertTrue(player.gameMode.destroyBlock(helper.absolutePos(SPOT)), "the stone was not broken");
+                helper.assertTrue(player.gameMode.destroyBlock(helper.absolutePos(basalt)), "the basalt was not broken");
+            })
+            .thenExecuteAfter(10, () -> helper.assertTrue(totalXp(player, SkillType.MINING) == 0.0,
+                "generated blocks gave " + totalXp(player, SkillType.MINING) + " XP"))
+            .thenSucceed();
+    }
 }

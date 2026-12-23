@@ -10,6 +10,7 @@
 - **Skill Book.** Right-click it to open the skill tree. Craft it from a book and an iron ingot, or take it from the Tools & Utilities creative tab.
 - **Pokedex-style screens** replace every chest menu (`/skills` opens them too). The skill tree has every skill on the left with its level and a Pokemon type colour; the selected skill's passives and actives are Poke Balls on the right: red (equipped), grey (can equip) or dark (locked, always with a barrier icon). Click a perk to equip or unequip it; with both passive slots full, click a passive and then the one to replace. Click a locked perk to open the lottery.
 - Right-click any perk for its **entry**: what it does and how strong it is at every fifth level. The **leaderboard** and the **prestige** confirmation have screens in the same style.
+- **Personal settings** (the "Settings" button at the top of the skill tree): each player can turn off the big title shown on a level-up. The chat message and sound stay.
 - Perks of the same skill no longer share an icon.
 - Black Flash now strikes with lightning, and landing one gives Absorption, Resistance, Regeneration II and Fire Resistance for 5 minutes.
 - Riding: Stamina Saver raises the mount's Stamina ride stat, Quick Recovery fully refills the mount's stamina at regular intervals, and Endless Ride keeps stamina full while active.
@@ -30,6 +31,7 @@
 - Capture XP scales with the Pokemon's level, with bonuses for critical captures, shinies and new species.
 - Breeding hatch XP scales with the species' egg cycles.
 - Herbalism XP now differs by crop.
+- XP now matches the current mcMMO defaults where it had drifted: copper ore 1400 to 500 (deepslate 1900 to 750), calcite 400 to 200. Smelting counts smelted ores only, by ore (iron 25, copper 15, gold 35, ...), instead of 75 for every item; Cobblemon evolution stones keep 75.
 - New stripping (Woodcutting), composting (Herbalism) and brushing (Excavation) XP sources.
 
 ### Fixed
@@ -39,6 +41,7 @@
 - Fixed anvil repairs giving no Repair XP or Repair passives when the result was shift-clicked out.
 - Fixed damage from the Thorns enchantment counting as an unarmed hit, which could use up or set off Black Flash.
 - Fixed selected abilities staying selected after a skill data reset.
+- Fixed stone and basalt made by lava generators giving endless Mining XP.
 
 ## 2.0.1
 

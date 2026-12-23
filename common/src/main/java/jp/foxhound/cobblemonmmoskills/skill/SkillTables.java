@@ -28,11 +28,11 @@ public final class SkillTables {
         Map.entry(Blocks.SCULK_SHRIEKER, 12),
         Map.entry(Blocks.REINFORCED_DEEPSLATE, 500),
         Map.entry(Blocks.TUFF, 10),
-        Map.entry(Blocks.COPPER_ORE, 1400),
-        Map.entry(Blocks.DEEPSLATE_COPPER_ORE, 1900),
+        Map.entry(Blocks.COPPER_ORE, 500),
+        Map.entry(Blocks.DEEPSLATE_COPPER_ORE, 750),
         Map.entry(Blocks.DEEPSLATE, 30),
         Map.entry(Blocks.COBBLED_DEEPSLATE, 15),
-        Map.entry(Blocks.CALCITE, 400),
+        Map.entry(Blocks.CALCITE, 200),
         Map.entry(Blocks.SMOOTH_BASALT, 300),
         Map.entry(Blocks.AMETHYST_BLOCK, 500),
         Map.entry(Blocks.BUDDING_AMETHYST, 400),
@@ -258,6 +258,21 @@ public final class SkillTables {
         Map.entry("cobblemon:saccharine_leaves", 12)
     );
 
+    /** XP per smelted item, by what comes out of the furnace. */
+    private static final Map<Item, Integer> SMELTING_XP = Map.ofEntries(
+        Map.entry(Items.COAL, 10),
+        Map.entry(Items.COPPER_INGOT, 15),
+        Map.entry(Items.REDSTONE, 15),
+        Map.entry(Items.IRON_INGOT, 25),
+        Map.entry(Items.QUARTZ, 25),
+        Map.entry(Items.GOLD_INGOT, 35),
+        Map.entry(Items.LAPIS_LAZULI, 40),
+        Map.entry(Items.DIAMOND, 75),
+        Map.entry(Items.EMERALD, 100),
+        Map.entry(Items.NETHERITE_SCRAP, 200),
+        Map.entry(Items.DEEPSLATE, 5)
+    );
+
     public static final Map<Block, Integer> HERBALISM_XP = Map.ofEntries(
         Map.entry(Blocks.WHEAT, 50),
         Map.entry(Blocks.CARROTS, 50),
@@ -265,13 +280,13 @@ public final class SkillTables {
         Map.entry(Blocks.BEETROOTS, 50),
         Map.entry(Blocks.NETHER_WART, 50),
         Map.entry(Blocks.COCOA, 30),
-        Map.entry(Blocks.SWEET_BERRY_BUSH, 30),
+        Map.entry(Blocks.SWEET_BERRY_BUSH, 50),
         Map.entry(Blocks.MELON, 20),
         Map.entry(Blocks.PUMPKIN, 20),
-        Map.entry(Blocks.SUGAR_CANE, 20),
-        Map.entry(Blocks.CACTUS, 20),
-        Map.entry(Blocks.BAMBOO, 15),
-        Map.entry(Blocks.KELP, 15)
+        Map.entry(Blocks.SUGAR_CANE, 30),
+        Map.entry(Blocks.CACTUS, 30),
+        Map.entry(Blocks.BAMBOO, 10),
+        Map.entry(Blocks.KELP, 3)
     );
 
     public static final List<FishingTreasure> FISHING_TREASURES = List.of(
@@ -529,8 +544,11 @@ public final class SkillTables {
         return curve(level, 30.0);
     }
 
+    /** As in mcMMO, only smelted ores count: food, stone, glass and the like give nothing. */
     public static double smeltingSkillXp(ItemStack outputStack) {
-        return outputStack.getCount() * 75.0;
+        String id = BuiltInRegistries.ITEM.getKey(outputStack.getItem()).toString();
+        int each = id.startsWith("cobblemon:") && id.endsWith("_stone") ? 75 : SMELTING_XP.getOrDefault(outputStack.getItem(), 0);
+        return outputStack.getCount() * (double) each;
     }
 
     public static double trainingBattleExperienceBonusPercent(int level) {

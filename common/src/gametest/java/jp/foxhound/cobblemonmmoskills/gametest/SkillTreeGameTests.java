@@ -135,6 +135,50 @@ public class SkillTreeGameTests {
         helper.succeed();
     }
 
+    /** Counts the title packets that really go out to the player. */
+    @GameTest(template = EMPTY)
+    public void theLevelUpTitleCanBeTurnedOff(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        SkillType skill = SkillType.FISHING;
+        helper.assertTrue(titlesOnLevelUp(player, skill) == 1, "the title should be on at first");
+        click(player, Action.LEVEL_UP_TITLE, skill, "", "false");
+        helper.assertTrue(titlesOnLevelUp(player, skill) == 0, "the title was still shown");
+        click(player, Action.LEVEL_UP_TITLE, skill, "", "BOGUS");
+        helper.assertTrue(!SkillTreeNetwork.snapshot(player, skill, SkillTreeNetwork.View.TREE).levelUpTitle(), "the screen shows it as on");
+        helper.assertTrue(!PlayerSkillProfile.fromNbt(profile(player).toNbt()).showsLevelUpTitle(), "the setting was not saved");
+        jp.foxhound.cobblemonmmoskills.state.SkillPersistentState.get(player.server).reset(player.getUUID());
+        helper.assertTrue(profile(player).getProgress(skill).level() == 0 && !profile(player).showsLevelUpTitle(),
+            "a skill reset should clear the levels and keep the setting");
+        click(player, Action.LEVEL_UP_TITLE, skill, "", "true");
+        helper.assertTrue(titlesOnLevelUp(player, skill) == 1, "the title did not come back");
+        helper.succeed();
+    }
+
+    private static int titlesOnLevelUp(ServerPlayer player, SkillType skill) {
+        int[] titles = {0};
+        var original = player.connection;
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(player.getGameProfile(), false);
+        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        player.connection = new net.minecraft.server.network.ServerGamePacketListenerImpl(player.server, connection, player, cookie) {
+            @Override
+            public void send(net.minecraft.network.protocol.Packet<?> packet) {
+                if (packet instanceof net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket) {
+                    titles[0]++;
+                }
+            }
+        };
+        try {
+            int level = profile(player).getProgress(skill).level();
+            manager().awardSkillXp(player, skill, 1020 + level * 20);
+            if (profile(player).getProgress(skill).level() != level + 1) {
+                throw new IllegalStateException("no level-up");
+            }
+        } finally {
+            player.connection = original;
+        }
+        return titles[0];
+    }
+
     @GameTest(template = EMPTY)
     public void theRankingListsTheBestFirstAndAlwaysTheViewer(GameTestHelper helper) {
         SkillType skill = SkillType.SMELTING;

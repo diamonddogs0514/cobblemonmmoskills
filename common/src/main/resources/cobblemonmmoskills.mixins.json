@@ -20,6 +20,8 @@
     "GrindstoneMenuAccessor",
     "GrindstoneResultSlotMixin",
     "ItemStackFoodMixin",
+    "LavaFluidMixin",
+    "LiquidBlockMixin",
     "LivingEntityDamageMixin",
     "PistonBaseBlockMixin",
     "PistonStructureResolverMixin",

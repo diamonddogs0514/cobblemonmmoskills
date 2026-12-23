@@ -31,6 +31,8 @@ public final class PlayerSkillProfile {
     private CompoundTag legacyBackup;
     /** The Pokémon type chosen for Type Specialist (a Showdown id such as "fire"), or null. */
     private String typeSpecialist;
+    /** Personal setting: the big title in the middle of the screen on a level-up. */
+    private boolean levelUpTitle = true;
 
     public PlayerSkillProfile() {
         for (SkillType skillType : SkillType.values()) {
@@ -189,6 +191,14 @@ public final class PlayerSkillProfile {
         typeSpecialist = type == null || type.isBlank() ? null : type;
     }
 
+    public boolean showsLevelUpTitle() {
+        return levelUpTitle;
+    }
+
+    public void setLevelUpTitle(boolean shown) {
+        levelUpTitle = shown;
+    }
+
     // ---- NBT ----
 
     public CompoundTag toNbt() {
@@ -225,6 +235,7 @@ public final class PlayerSkillProfile {
         if (typeSpecialist != null) {
             root.putString("typeSpecialist", typeSpecialist);
         }
+        root.putBoolean("levelUpTitle", levelUpTitle);
         if (legacyBackup != null) {
             root.put("legacyBackup", legacyBackup);
         }
@@ -298,6 +309,9 @@ public final class PlayerSkillProfile {
 
         if (root.contains("typeSpecialist")) {
             profile.setTypeSpecialist(root.getString("typeSpecialist"));
+        }
+        if (root.contains("levelUpTitle")) {
+            profile.levelUpTitle = root.getBoolean("levelUpTitle");
         }
         if (root.contains("legacyBackup")) {
             profile.legacyBackup = root.getCompound("legacyBackup");

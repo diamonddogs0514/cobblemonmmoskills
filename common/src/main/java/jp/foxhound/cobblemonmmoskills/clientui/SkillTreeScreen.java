@@ -71,6 +71,8 @@ public final class SkillTreeScreen extends PokedexScreen {
         addButton(3, 4, Component.translatable("gui.cobblemonmmoskills.tree.leaderboard"), BUTTON_BLUE, true,
             Component.translatable("gui.cobblemonmmoskills.detail.leaderboard_desc", skill.name()),
             () -> send(Action.RANKING, "", String.valueOf(Leaderboard.tabForSkill(SkillType.valueOf(skill.id())))));
+        addHeaderButton(Component.translatable("gui.cobblemonmmoskills.settings.button"),
+            Component.translatable("gui.cobblemonmmoskills.settings.button_desc"), () -> open(new SettingsScreen(data)));
     }
 
     private static void open(PokedexScreen screen) {

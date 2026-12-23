@@ -136,4 +136,16 @@ class SkillTablesTest {
         assertEquals(100, progress.level());
         assertEquals(total, progress.totalXp(), 1e-6);
     }
+
+    /** The current mcMMO defaults, where this mod once had older or its own values. */
+    @Test
+    void xpMatchesMcmmo() {
+        assertEquals(500, SkillTables.miningSkillXp(net.minecraft.world.level.block.Blocks.COPPER_ORE));
+        assertEquals(750, SkillTables.miningSkillXp(net.minecraft.world.level.block.Blocks.DEEPSLATE_COPPER_ORE));
+        assertEquals(200, SkillTables.miningSkillXp(net.minecraft.world.level.block.Blocks.CALCITE));
+        assertEquals(3.0, SkillTables.herbalismSkillXp(net.minecraft.world.level.block.Blocks.KELP));
+        assertEquals(250.0, SkillTables.smeltingSkillXp(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_INGOT, 10)));
+        assertEquals(0.0, SkillTables.smeltingSkillXp(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COOKED_BEEF, 64)));
+        assertEquals(0.0, SkillTables.smeltingSkillXp(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GLASS, 64)));
+    }
 }

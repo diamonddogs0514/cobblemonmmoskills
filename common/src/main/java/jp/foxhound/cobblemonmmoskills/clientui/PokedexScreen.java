@@ -139,6 +139,14 @@ public abstract class PokedexScreen extends Screen {
         return addRenderableWidget(button);
     }
 
+    /** A small button at the right end of the name plate. */
+    protected void addHeaderButton(Component label, Component tooltip, Runnable action) {
+        int buttonWidth = font.width(label) + 12;
+        Button button = new ShellButton(left + panelWidth - 6 - buttonWidth, top + 3, buttonWidth, 14, label, BUTTON_BLUE, action);
+        button.setTooltip(Tooltip.create(tooltip));
+        addRenderableWidget(button);
+    }
+
     protected void addBackButton(int index, int count) {
         addButton(index, count, Component.translatable("gui.cobblemonmmoskills.common.back"), BUTTON_BLUE, true, null, this::back);
     }

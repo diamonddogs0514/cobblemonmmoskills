@@ -121,7 +121,7 @@ public final class SkillTreeNetwork {
      * is still open, so an answer that arrives late does not reopen a screen the player has just closed.
      */
     public record ShowTree(View view, String selected, int passiveSlots, List<Component> prestigeInfo, List<Skill> skills,
-                           List<Perk> perks) implements CustomPacketPayload {
+                           List<Perk> perks, boolean levelUpTitle) implements CustomPacketPayload {
         public static final Type<ShowTree> TYPE = new Type<>(id("show_tree"));
         public static final StreamCodec<RegistryFriendlyByteBuf, ShowTree> CODEC = StreamCodec.of(
             (buf, payload) -> {
@@ -133,6 +133,7 @@ public final class SkillTreeNetwork {
                 payload.skills.forEach(skill -> skill.write(buf));
                 buf.writeVarInt(payload.perks.size());
                 payload.perks.forEach(perk -> perk.write(buf));
+                buf.writeBoolean(payload.levelUpTitle);
             },
             buf -> {
                 View view = buf.readEnum(View.class);
@@ -147,7 +148,7 @@ public final class SkillTreeNetwork {
                 for (int i = buf.readVarInt(); i > 0; i--) {
                     perks.add(Perk.read(buf));
                 }
-                return new ShowTree(view, selected, passiveSlots, prestigeInfo, skills, perks);
+                return new ShowTree(view, selected, passiveSlots, prestigeInfo, skills, perks, buf.readBoolean());
             }
         );
 
@@ -231,7 +232,9 @@ public final class SkillTreeNetwork {
         /** Show the leaderboard tab whose number is in {@code other}. */
         RANKING,
         /** Open the tree. */
-        OPEN
+        OPEN,
+        /** Turn the big level-up title on or off: {@code other} is "true" or "false". */
+        LEVEL_UP_TITLE
     }
 
     /** Client to server: what the player clicked. Unused fields are empty. */
@@ -307,7 +310,8 @@ public final class SkillTreeNetwork {
         PerkView.actives(player, skillType).forEach(perk -> perks.add(Perk.of(perk)));
         Component blocker = PrestigeText.blocker(profile, skillType);
         List<Component> prestigeInfo = blocker == null ? PrestigeText.details(profile, skillType) : List.of(blocker);
-        return new ShowTree(view, skillType.name(), manager.passiveSlots(player, skillType), prestigeInfo, skills, perks);
+        return new ShowTree(view, skillType.name(), manager.passiveSlots(player, skillType), prestigeInfo, skills, perks,
+            profile.showsLevelUpTitle());
     }
 
     /** Handles a click on the server thread. Anything the client sends may be wrong, so everything is checked. */
@@ -317,7 +321,8 @@ public final class SkillTreeNetwork {
         if (action == null || skillType == null) {
             return;
         }
-        if (!SkillConfig.isEnabled(skillType) && action != Action.DRAW_SEEN && action != Action.RANKING && action != Action.OPEN) {
+        if (!SkillConfig.isEnabled(skillType) && action != Action.DRAW_SEEN && action != Action.RANKING && action != Action.OPEN
+            && action != Action.LEVEL_UP_TITLE) {
             refresh(player, skillType); // turned off while the screen was open
             return;
         }
@@ -346,6 +351,12 @@ public final class SkillTreeNetwork {
             case DRAW_SEEN -> announceDraw(player);
             case RANKING -> openRanking(player, parseTab(click.other()));
             case OPEN -> open(player, skillType);
+            case LEVEL_UP_TITLE -> {
+                if (click.other().equals("true") || click.other().equals("false")) {
+                    SkillManager.getInstance().setLevelUpTitle(player, click.other().equals("true"));
+                }
+                refresh(player, skillType);
+            }
         }
     }
 
