@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "cobblemonmmoskills-gametest",
+  "version": "1.0.0",
+  "name": "cobblemonmmoskills GameTests",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": [
+      "jp.foxhound.cobblemonmmoskills.gametest.AllGameTests"
+    ],
+    "client": [
+      "jp.foxhound.cobblemonmmoskills.gametest.FabricClientCheck"
+    ]
+  },
+  "depends": {
+    "cobblemonmmoskills": "*",
+    "fabric-gametest-api-v1": "*"
+  }
+}

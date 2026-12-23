@@ -6,6 +6,7 @@ run/
 out/
 *.iml
 *.log
+logs/
 bin/
 release/
 docs/

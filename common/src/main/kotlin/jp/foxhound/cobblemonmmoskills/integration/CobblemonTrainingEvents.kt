@@ -6,11 +6,13 @@ import com.cobblemon.mod.common.api.events.battles.BattleFledEvent
 import com.cobblemon.mod.common.api.events.battles.BattleStartedEvent
 import com.cobblemon.mod.common.api.events.battles.BattleVictoryEvent
 import com.cobblemon.mod.common.api.events.pokemon.ExperienceGainedEvent
+import com.cobblemon.mod.common.api.events.pokemon.EvGainedEvent
 import com.cobblemon.mod.common.api.moves.Move
 import com.cobblemon.mod.common.api.pokemon.experience.BattleExperienceSource
 import com.cobblemon.mod.common.battles.pokemon.BattlePokemon
 import com.cobblemon.mod.common.util.getPlayer
 import jp.foxhound.cobblemonmmoskills.skill.AbilityType
+import jp.foxhound.cobblemonmmoskills.skill.Messages
 import jp.foxhound.cobblemonmmoskills.skill.PassiveType
 import jp.foxhound.cobblemonmmoskills.skill.SkillManager
 import jp.foxhound.cobblemonmmoskills.skill.SkillTables
@@ -31,16 +33,13 @@ object CobblemonTrainingEvents {
         CobblemonEvents.EXPERIENCE_GAINED_EVENT_PRE.subscribe(Priority.LOWEST, ::onExperiencePre)
         CobblemonEvents.BATTLE_FLED.subscribe(Priority.LOWEST, ::onBattleFled)
         CobblemonEvents.BATTLE_VICTORY.subscribe(Priority.LOWEST, ::onBattleVictory)
+        CobblemonEvents.EV_GAINED_EVENT_PRE.subscribe(Priority.LOWEST, ::onEvGained)
     }
 
     private fun onBattleStarted(event: BattleStartedEvent.Post) {
         val manager = SkillManager.getInstance()
-        event.battle.onEndHandlers.add { battle ->
-            battle.playerUUIDs
-                .distinct()
-                .forEach(manager.activeAbilities::endBattle)
-        }
-
+        // Do not clear abilities in onEndHandlers: they run before BATTLE_VICTORY, which still needs them for the XP.
+        // SkillManager.tick clears them for battles that end any other way.
         event.battle.actors
             .flatMap { it.getPlayerUUIDs() }
             .distinct()
@@ -68,27 +67,91 @@ object CobblemonTrainingEvents {
 
     private fun onBattleVictory(event: BattleVictoryEvent) {
         val manager = SkillManager.getInstance()
-        val allPlayerIds = event.battle.actors.flatMap { it.getPlayerUUIDs() }.distinct()
+        val battle = event.battle
+        val allPlayerIds = battle.actors.flatMap { it.getPlayerUUIDs() }.distinct()
 
         if (!event.wasWildCapture) {
+            val facility = BattlePlusCompat.isFacilityBattle(battle)
+            val kind = when {
+                battle.isPvP -> SkillTables.BattleKind.PVP
+                battle.isPvN -> SkillTables.BattleKind.NPC
+                else -> SkillTables.BattleKind.WILD
+            }
+            val opponentLevels = event.losers.flatMap { it.pokemonList }.map { it.originalPokemon.level }
+            val opponentAverage = opponentLevels.average().takeUnless { it.isNaN() } ?: 1.0
+
             event.winners
                 .flatMap { it.getPlayerUUIDs() }
                 .distinct()
                 .forEach { playerId ->
                     val player = playerId.getPlayer() ?: return@forEach
-                    val intensive = manager.activeAbilities.isBattleAbilityActive(player, AbilityType.INTENSIVE_TRAINING)
-                    val skillXp = SkillTables.trainingSkillXpFromVictory() *
-                        if (intensive) INTENSIVE_TRAINING_XP_MULTIPLIER else 1.0
-                    val level = manager.awardSkillXp(player, SkillType.TRAINING, skillXp)
-
-                    event.winners
+                    val team = event.winners
                         .filter { playerId in it.getPlayerUUIDs() }
                         .flatMap { it.pokemonList }
-                        .forEach { battlePokemon -> applyVictoryPassives(player, battlePokemon, level) }
+                    val currentLevel = manager.getProfile(player).getProgress(SkillType.TRAINING).level()
+
+                    val level = if (facility) {
+                        rollFacilityAce(manager, player, currentLevel)
+                        currentLevel
+                    } else {
+                        val skillXp = victoryXp(manager, player, kind, opponentAverage, opponentLevels.size, team, currentLevel)
+                        manager.awardSkillXp(player, SkillType.TRAINING, skillXp)
+                    }
+
+                    team.forEach { battlePokemon -> applyVictoryPassives(player, battlePokemon, level) }
                 }
         }
 
         allPlayerIds.forEach(manager.activeAbilities::endBattle)
+    }
+
+    private fun victoryXp(
+        manager: SkillManager,
+        player: ServerPlayer,
+        kind: SkillTables.BattleKind,
+        opponentAverage: Double,
+        opponentCount: Int,
+        team: List<BattlePokemon>,
+        trainingLevel: Int
+    ): Double {
+        val teamAverage = team.map { it.originalPokemon.level }.average().takeUnless { it.isNaN() } ?: 0.0
+        var xp = SkillTables.trainingVictoryXp(kind, opponentAverage, opponentCount, teamAverage)
+        if (manager.activeAbilities.isBattleAbilityActive(player, AbilityType.INTENSIVE_TRAINING)) {
+            xp *= INTENSIVE_TRAINING_XP_MULTIPLIER
+        }
+        if (kind != SkillTables.BattleKind.WILD && manager.isPassiveEquipped(player, PassiveType.RIVAL_SPIRIT)) {
+            xp *= 1.0 + SkillTables.rivalSpiritBonusPercent(trainingLevel) / 100.0
+        }
+        if (manager.isPassiveEquipped(player, PassiveType.TYPE_SPECIALIST) && isTypeSpecialistTeam(manager, player, team)) {
+            xp *= 1.0 + SkillTables.typeSpecialistBonusPercent(trainingLevel) / 100.0
+        }
+        return xp
+    }
+
+    /** At least half of the team has the chosen type. */
+    private fun isTypeSpecialistTeam(manager: SkillManager, player: ServerPlayer, team: List<BattlePokemon>): Boolean {
+        val type = manager.getProfile(player).typeSpecialist ?: return false
+        if (team.isEmpty()) return false
+        val matching = team.count { member -> member.originalPokemon.types.any { it.showdownId.equals(type, ignoreCase = true) } }
+        return matching * 2 >= team.size
+    }
+
+    private fun rollFacilityAce(manager: SkillManager, player: ServerPlayer, trainingLevel: Int) {
+        if (!manager.isPassiveEquipped(player, PassiveType.FACILITY_ACE)) return
+        if (player.random.nextDouble() * 100.0 >= SkillTables.facilityAceChance(trainingLevel)) return
+        BattlePlusCompat.addBattlePoints(player, 1)
+        player.sendSystemMessage(Messages.of("training.facility_ace"))
+    }
+
+    private fun onEvGained(event: EvGainedEvent.Pre) {
+        if (!event.source.isBattle() || event.amount <= 0) return
+        val owner = event.pokemon.getOwnerPlayer() ?: return
+        val manager = SkillManager.getInstance()
+        if (!manager.isPassiveEquipped(owner, PassiveType.EV_COACH)) return
+        val level = manager.getProfile(owner).getProgress(SkillType.TRAINING).level()
+        if (owner.random.nextDouble() * 100.0 < SkillTables.evCoachChance(level)) {
+            event.amount += 1
+        }
     }
 
     private fun onBattleFled(event: BattleFledEvent) {

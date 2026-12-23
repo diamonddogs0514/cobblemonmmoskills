@@ -5,12 +5,14 @@ import com.cobblemon.mod.common.block.HeartyGrainsBlock;
 import com.cobblemon.mod.common.battles.BattleRegistry;
 import com.cobblemon.mod.common.item.PokedexItem;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import jp.foxhound.cobblemonmmoskills.config.SkillConfig;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -83,9 +85,18 @@ public final class SkillManager {
     private final Map<UUID, Long> lastAbilityUseTick = new HashMap<>();
     private final Map<ArcheryHitKey, Long> lastArcheryXpAwardTickByHit = new HashMap<>();
     private long lastPlayerPlacedCleanupTick = -200L;
+    private final PerkEffects perks = new PerkEffects(this);
+    /** Set while Wide Breaker / Earthmover breaks the blocks around the one the player mined. */
+    private boolean breakingArea;
+    /** The server the timers and per-player memory below belong to. */
+    private MinecraftServer currentServer;
 
     public static SkillManager getInstance() {
         return INSTANCE;
+    }
+
+    public PerkEffects perks() {
+        return perks;
     }
 
     public void onBlockBroken(Level world, Player playerEntity, BlockPos pos, BlockState state, BlockEntity blockEntity) {
@@ -119,6 +130,8 @@ public final class SkillManager {
         if (SkillTables.isHerbalismHarvestTarget(state) && !SkillTables.isNativeCobblemonHarvestTarget(state)) {
             handleHerbalismBreak(serverWorld, player, pos, state, blockEntity, tool);
         }
+
+        perks.afterBlockBroken(serverWorld, player, pos, state, blockEntity, tool);
     }
 
     public void onBlockPlaced(Level world, Player playerEntity, BlockPos pos, BlockState state) {
@@ -135,6 +148,13 @@ public final class SkillManager {
         }
     }
 
+    /** Stone, basalt and the like made by lava meeting water count as placed, so a generator gives no endless XP. Obsidian uses up its lava. */
+    public void onFluidFormedBlock(ServerLevel world, BlockPos pos, BlockState state) {
+        if (!state.is(Blocks.OBSIDIAN) && isPlacementTrackedBlock(state)) {
+            SkillPersistentState.get(world.getServer()).markPlayerPlaced(world, pos);
+        }
+    }
+
     public void onPistonBlocksMoved(Level world, List<BlockPos> movedFrom, Direction direction) {
         if (!(world instanceof ServerLevel serverWorld) || movedFrom.isEmpty()) {
             return;
@@ -147,6 +167,7 @@ public final class SkillManager {
             return InteractionResult.PASS;
         }
 
+        perks.tryLeafBlower(serverWorld, player, pos);
         return InteractionResult.PASS;
     }
 
@@ -175,10 +196,37 @@ public final class SkillManager {
                     2
                 ));
             }
+            perks.onUseBlock(serverWorld, player, pos, state);
+
+            if (player.isShiftKeyDown()) {
+                SkillType stationSkill = stationSkill(state);
+                if (stationSkill == SkillType.REPAIR && perks.trySalvage(player)) {
+                    return InteractionResult.SUCCESS;
+                }
+                if (stationSkill != null && (stationSkill != SkillType.REPAIR || player.getMainHandItem().isEmpty())) {
+                    activateSelectedAbilityFromUse(player, stationSkill);
+                    return InteractionResult.PASS;
+                }
+            }
         }
 
         tryActivateAbility(player);
         return InteractionResult.PASS;
+    }
+
+    /** Skills whose ability is used by sneak-right-clicking their work block. */
+    private static SkillType stationSkill(BlockState state) {
+        Block block = state.getBlock();
+        if (block == Blocks.BREWING_STAND) {
+            return SkillType.ALCHEMY;
+        }
+        if (block == Blocks.ENCHANTING_TABLE) {
+            return SkillType.ENCHANTING;
+        }
+        if (state.is(net.minecraft.tags.BlockTags.ANVIL)) {
+            return SkillType.REPAIR;
+        }
+        return null;
     }
 
     public InteractionResultHolder<ItemStack> onUseItem(Player playerEntity, Level world, InteractionHand hand) {
@@ -196,12 +244,56 @@ public final class SkillManager {
             return InteractionResultHolder.pass(held);
         }
 
+        if (player.isShiftKeyDown()) {
+            SkillType itemSkill = null;
+            if (held.getItem() instanceof net.minecraft.world.item.FishingRodItem) {
+                itemSkill = SkillType.FISHING;
+            } else if (held.getItem() instanceof net.minecraft.world.item.ProjectileWeaponItem) {
+                itemSkill = SkillType.ARCHERY;
+            } else if (held.getItem() instanceof com.cobblemon.mod.common.item.PokeBallItem) {
+                itemSkill = SkillType.CAPTURE;
+            }
+            if (itemSkill != null) {
+                activateSelectedAbilityFromUse(player, itemSkill);
+                return InteractionResultHolder.pass(held);
+            }
+        }
+
         tryActivateAbility(player);
         return InteractionResultHolder.pass(player.getItemInHand(hand));
     }
 
+    /**
+     * Single player starts a new server for every world, with its tick counter back at 0 and other statistics. Anything
+     * remembered from the last one would leave abilities active or cooling down for hours, so forget it.
+     */
+    private void forgetOtherServer(MinecraftServer server) {
+        if (currentServer == server) {
+            return;
+        }
+        currentServer = server;
+        activeAbilities.clear();
+        perks.clear();
+        ignoredBreaks.clear();
+        herbalismReplants.clear();
+        pendingRightClickHarvests.clear();
+        pendingConfirmedBreaks.clear();
+        lastCombatHitByTarget.clear();
+        lastFishCaughtStat.clear();
+        lastAbilityUseTick.clear();
+        lastArcheryXpAwardTickByHit.clear();
+        lastPlayerPlacedCleanupTick = -200L;
+        jp.foxhound.cobblemonmmoskills.integration.CobblemonHerbalismEvents.clear();
+        jp.foxhound.cobblemonmmoskills.integration.CobblemonBreedingEvents.clear();
+        jp.foxhound.cobblemonmmoskills.integration.CobblemonCaptureEvents.clear();
+        jp.foxhound.cobblemonmmoskills.network.SkillTreeNetwork.clear();
+    }
+
     public void tick(MinecraftServer server) {
+        forgetOtherServer(server);
+        jp.foxhound.cobblemonmmoskills.integration.BattlePlusCompat.setServer(server);
         activeAbilities.tick(server);
+        perks.tick(server);
         activeAbilities.cleanupBattleAbilities(playerId -> BattleRegistry.getBattleByParticipatingPlayerId(playerId) != null);
         cleanupIgnoredBreaks(server);
         cleanupArcheryHitAwards(server);
@@ -262,14 +354,17 @@ public final class SkillManager {
             return;
         }
 
+        // On shift-click this stack is only a copy; the marker finds the potion the player really got.
+        ItemStack taken = markedStackOf(player, alchemyMarkerId(stack), stack);
         if (!consumeAlchemyBrewResult(player, world, pos, slot, stack)) {
             return;
         }
 
         int level = awardSkillXp(player, SkillType.ALCHEMY, SkillTables.alchemySkillXp(stack));
+        perks.extendBrew(player, taken);
         if (isPassiveEquipped(player, PassiveType.ALCHEMISTS_BOUNTY)
             && chancePercent(SkillTables.alchemyPotionBountyChance(level))) {
-            giveOrDrop(player, stack.copyWithCount(1));
+            giveOrDrop(player, taken.copyWithCount(1));
         }
     }
 
@@ -278,11 +373,13 @@ public final class SkillManager {
             return;
         }
 
+        perks.onAnvilEnchant(player, result, leftInput, rightInput, repairCost);
         if (!isRepairAction(result, leftInput, rightInput)) {
             return;
         }
 
         int level = awardSkillXp(player, SkillType.REPAIR, SkillTables.repairSkillXp(result, repairCost));
+        perks.afterRepair(player, result, leftInput, level);
         if (isPassiveEquipped(player, PassiveType.REPAIR_MASTERY)
             && chancePercent(SkillTables.repairMasteryChance(level))) {
             int refundLevels = SkillTables.repairMasteryRefundLevels(level, repairCost);
@@ -298,6 +395,7 @@ public final class SkillManager {
         }
 
         int level = awardSkillXp(player, SkillType.SMELTING, SkillTables.smeltingSkillXp(stack));
+        perks.vanillaXpBoost(player, stack.getCount(), level);
         int bonusItems = 0;
         if (isPassiveEquipped(player, PassiveType.SECOND_SMELT)) {
             for (int i = 0; i < stack.getCount(); i++) {
@@ -327,6 +425,73 @@ public final class SkillManager {
 
         if (doubleProc && shouldApplyMiningBonusDrop(player, state, tool)) {
             dropBonusCopies(world, player, pos, state, blockEntity, tool, active ? 2 : 1);
+        }
+
+        if (activeAbilities.isActive(player, AbilityType.WIDE_BREAKER)) {
+            breakArea(world, player, pos, state, SkillType.MINING);
+        }
+    }
+
+    /**
+     * Wide Breaker / Earthmover: also breaks the 8 blocks around the mined one, on the plane the player faces.
+     * Each block goes through the player's game mode so protection mods can refuse it, and is handled as mined
+     * by the skill (XP, drops) without starting another 3x3.
+     */
+    private void breakArea(ServerLevel world, ServerPlayer player, BlockPos center, BlockState centerState, SkillType skill) {
+        if (breakingArea) {
+            return;
+        }
+        breakingArea = true;
+        try {
+            Direction.Axis axis = Math.abs(player.getXRot()) > 50.0F ? Direction.Axis.Y : player.getDirection().getAxis();
+            float centerHardness = centerState.getDestroySpeed(world, center);
+            for (int a = -1; a <= 1; a++) {
+                for (int b = -1; b <= 1; b++) {
+                    if (a == 0 && b == 0) {
+                        continue;
+                    }
+                    BlockPos target = switch (axis) {
+                        case Y -> center.offset(a, 0, b);
+                        case X -> center.offset(0, a, b);
+                        case Z -> center.offset(a, b, 0);
+                    };
+                    BlockState targetState = world.getBlockState(target);
+                    float hardness = targetState.getDestroySpeed(world, target);
+                    boolean matches = skill == SkillType.MINING
+                        ? SkillTables.miningSkillXp(targetState.getBlock()) > 0 || targetState.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE)
+                        : SkillTables.excavationSkillXp(targetState.getBlock()) > 0;
+                    if (targetState.isAir() || !matches || hardness < 0.0F || hardness > Math.max(centerHardness, 3.0F) + 2.0F) {
+                        continue;
+                    }
+                    ItemStack tool = player.getMainHandItem();
+                    if (skill == SkillType.MINING ? !isPickaxe(tool) : !isShovel(tool)) {
+                        break;
+                    }
+                    BlockEntity targetBlockEntity = world.getBlockEntity(target);
+                    boolean playerPlaced = isPlayerPlaced(world, target);
+                    ignoreNextBreak(world, target);
+                    if (!player.gameMode.destroyBlock(target)) {
+                        unignoreBreak(world, target);
+                        continue;
+                    }
+                    if (playerPlaced) {
+                        consumePlayerPlaced(world, target);
+                        continue;
+                    }
+                    if (skill == SkillType.MINING) {
+                        if (SkillTables.miningSkillXp(targetState.getBlock()) > 0) {
+                            handleMiningBreak(world, player, target, targetState, targetBlockEntity, tool);
+                        }
+                        if (activeAbilities.isActive(player, AbilityType.FLUX_MINING)) {
+                            perks.fluxSmelt(world, player, target, targetState);
+                        }
+                    } else {
+                        handleExcavationBreak(world, player, target, targetState, targetBlockEntity, tool);
+                    }
+                }
+            }
+        } finally {
+            breakingArea = false;
         }
     }
 
@@ -359,10 +524,14 @@ public final class SkillManager {
         if (archaeology || active) {
             rollExcavationTreasures(world, player, pos, state.getBlock(), level, rollCount);
         }
+
+        if (activeAbilities.isActive(player, AbilityType.EARTHMOVER)) {
+            breakArea(world, player, pos, state, SkillType.EXCAVATION);
+        }
     }
 
     private void handleHerbalismBreak(ServerLevel world, ServerPlayer player, BlockPos pos, BlockState state, BlockEntity blockEntity, ItemStack tool) {
-        int level = awardSkillXp(player, SkillType.HERBALISM, 50.0);
+        int level = awardSkillXp(player, SkillType.HERBALISM, SkillTables.herbalismSkillXp(state.getBlock()));
         boolean greenTerra = activeAbilities.isActive(player, AbilityType.GREEN_TERRA);
         boolean greenThumb = isPassiveEquipped(player, PassiveType.GREEN_THUMB)
             && chancePercent(SkillTables.herbalismGreenThumbChance(level));
@@ -441,6 +610,7 @@ public final class SkillManager {
                 unignoreBreak(world, current);
                 continue;
             }
+            perks.tryReplantSapling(world, player, current, targetState, true);
             int baseXp = SkillTables.woodcuttingSkillXp(targetState.getBlock());
             int reducedXp = Math.max(1, baseXp - processed * 5);
             int level = awardSkillXp(player, SkillType.WOODCUTTING, reducedXp);
@@ -480,12 +650,22 @@ public final class SkillManager {
             return true;
         }
 
+        if (perks.deflectsArrow(player, source)) {
+            player.displayClientMessage(Messages.of("unarmed.arrow_deflect"), true);
+            return false;
+        }
+
         if (!source.is(DamageTypes.FALL)) {
             return true;
         }
 
+        if (perks.negatesFall(player)) {
+            return false;
+        }
+
         int level = profile(player).getProgress(SkillType.ACROBATICS).level();
-        if (!isPassiveEquipped(player, PassiveType.ROLL) || !chancePercent(SkillTables.acrobaticsRollChance(level))) {
+        double rollChance = SkillTables.acrobaticsRollChance(level) * perks.rollChanceMultiplier(player);
+        if (!isPassiveEquipped(player, PassiveType.ROLL) || !chancePercent(rollChance)) {
             return true;
         }
 
@@ -499,13 +679,25 @@ public final class SkillManager {
             return amount;
         }
 
+        if (entity instanceof ServerPlayer defender) {
+            amount = perks.modifyDefenderDamage(defender, source, amount);
+        }
+        // Thorns names its wearer as the source, but it is not a hit of theirs.
+        boolean thorns = source.is(DamageTypes.THORNS);
+        if (!thorns) {
+            amount = perks.modifyAttackDamage(entity, source, amount);
+        }
+        if (perks.isApplyingExtraDamage()) {
+            return amount;
+        }
+
         if (entity instanceof ServerPlayer defender
             && defender.getMainHandItem().isEmpty()
             && activeAbilities.isActive(defender, AbilityType.IRON_GUARD)) {
             return amount * 0.2F;
         }
 
-        if (!(source.getEntity() instanceof ServerPlayer player)
+        if (thorns || !(source.getEntity() instanceof ServerPlayer player)
             || source.getDirectEntity() != player
             || !player.getMainHandItem().isEmpty()) {
             return amount;
@@ -534,6 +726,8 @@ public final class SkillManager {
             return;
         }
 
+        perks.afterDamage(target, source, damageTaken, blocked);
+
         if (blocked || damageTaken <= 0.0F) {
             return;
         }
@@ -561,6 +755,7 @@ public final class SkillManager {
     }
 
     public void onKilledOtherEntity(ServerLevel world, Entity entity, LivingEntity killedEntity) {
+        perks.onKilled(killedEntity);
         if (!isCombatXpTarget(killedEntity)) {
             lastCombatHitByTarget.remove(killedEntity.getUUID());
             return;
@@ -602,11 +797,12 @@ public final class SkillManager {
         ItemStack tool = player.getMainHandItem();
 
         if (isPickaxe(tool)) {
-            activateSelectedAbilityFromUse(player, SkillType.MINING);
+            activateSelectedAbilityFromUse(player, player.isShiftKeyDown() ? SkillType.SMELTING : SkillType.MINING);
             return;
         }
 
-        if (isAxe(tool) && activateSelectedAbilityFromUse(player, SkillType.WOODCUTTING)) {
+        if (isAxe(tool)) {
+            activateSelectedAbilityFromUse(player, player.isShiftKeyDown() ? SkillType.AXES : SkillType.WOODCUTTING);
             return;
         }
 
@@ -620,13 +816,8 @@ public final class SkillManager {
             return;
         }
 
-        if (isAxe(tool)) {
-            activateSelectedAbilityFromUse(player, SkillType.AXES);
-            return;
-        }
-
         if (tool.isEmpty()) {
-            activateSelectedAbilityFromUse(player, SkillType.UNARMED);
+            activateSelectedAbilityFromUse(player, player.isShiftKeyDown() ? SkillType.ACROBATICS : SkillType.UNARMED);
             return;
         }
 
@@ -644,10 +835,19 @@ public final class SkillManager {
         if (consumeDuplicateAbilityUse(player)) {
             return true;
         }
-        if (activeAbilities.activate(player, selected, level) && selected == AbilityType.GROWTH_PULSE) {
-            activateGrowthPulse(player, level);
+        if (activeAbilities.activate(player, selected, level)) {
+            onAbilityActivated(player, selected, level);
         }
         return true;
+    }
+
+    /** Immediate effects of an ability that was just activated. */
+    private void onAbilityActivated(ServerPlayer player, AbilityType ability, int level) {
+        if (ability == AbilityType.GROWTH_PULSE) {
+            activateGrowthPulse(player, level);
+            return;
+        }
+        perks.onAbilityActivated(player, ability, level);
     }
 
     private boolean consumeDuplicateAbilityUse(ServerPlayer player) {
@@ -656,30 +856,44 @@ public final class SkillManager {
         return previousTick != null && tick - previousTick <= 2L;
     }
 
+    /** Tells the player when the server has turned the skill off. */
+    private static boolean refuseDisabled(ServerPlayer player, SkillType skillType) {
+        if (SkillConfig.isEnabled(skillType)) {
+            return false;
+        }
+        player.sendSystemMessage(Messages.of("skill.disabled", Messages.skill(skillType)));
+        return true;
+    }
+
     public boolean selectActiveAbility(ServerPlayer player, AbilityType ability) {
+        if (refuseDisabled(player, ability.skillType())) {
+            return false;
+        }
         PlayerSkillProfile playerProfile = profile(player);
-        int level = playerProfile.getProgress(ability.skillType()).level();
-        if (!activeAbilities.selectAbility(player, ability, level)) {
+        if (!playerProfile.isUnlocked(ability)) {
+            player.sendSystemMessage(Messages.of("locked", ability.displayName()));
             return false;
         }
         playerProfile.setSelectedAbility(ability);
         save(player, playerProfile);
+        player.sendSystemMessage(Messages.of("ability.selected", ability.displayName()));
         return true;
     }
 
     public void clearActiveAbility(ServerPlayer player, SkillType skillType) {
         PlayerSkillProfile playerProfile = profile(player);
         playerProfile.clearSelectedAbility(skillType);
-        activeAbilities.clearSelectedAbility(player.getUUID(), skillType);
         save(player, playerProfile);
         player.sendSystemMessage(Messages.of("ability.unequipped", Messages.skill(skillType)));
     }
 
     public boolean selectPassiveAbility(ServerPlayer player, PassiveType passive) {
+        if (refuseDisabled(player, passive.skillType())) {
+            return false;
+        }
         PlayerSkillProfile playerProfile = profile(player);
-        int level = playerProfile.getProgress(passive.skillType()).level();
-        if (!passive.isUnlocked(level)) {
-            player.sendSystemMessage(Messages.of("unlocks_at", passive.displayName(), passive.unlockLevel()));
+        if (!playerProfile.isUnlocked(passive)) {
+            player.sendSystemMessage(Messages.of("locked", passive.displayName()));
             return false;
         }
 
@@ -687,6 +901,18 @@ public final class SkillManager {
         save(player, playerProfile);
         player.sendSystemMessage(Messages.of("passive.equipped", passive.displayName()));
         return true;
+    }
+
+    /** Unequips one passive, keeping any other equipped passive of the skill. */
+    public void unequipPassive(ServerPlayer player, PassiveType passive) {
+        PlayerSkillProfile playerProfile = profile(player);
+        playerProfile.unselectPassive(passive);
+        save(player, playerProfile);
+        player.sendSystemMessage(Messages.of("passive.unequipped", passive.displayName()));
+    }
+
+    public int passiveSlots(ServerPlayer player, SkillType skillType) {
+        return profile(player).passiveSlots(skillType);
     }
 
     public void clearPassiveAbility(ServerPlayer player, SkillType skillType) {
@@ -702,18 +928,31 @@ public final class SkillManager {
         if (selected == null || !activeAbilities.activate(player, selected, level)) {
             return false;
         }
-        if (selected == AbilityType.GROWTH_PULSE) {
-            activateGrowthPulse(player, level);
-        }
+        onAbilityActivated(player, selected, level);
         return true;
     }
 
+    /** Personal setting: whether a level-up shows the big title. The chat message and sound stay. */
+    public void setLevelUpTitle(ServerPlayer player, boolean shown) {
+        PlayerSkillProfile playerProfile = profile(player);
+        playerProfile.setLevelUpTitle(shown);
+        save(player, playerProfile);
+    }
+
+    /** Type Specialist: the Pokémon type whose wins give the bonus (a Showdown id such as "fire"), or null to clear. */
+    public void setTypeSpecialist(ServerPlayer player, String type) {
+        PlayerSkillProfile playerProfile = profile(player);
+        playerProfile.setTypeSpecialist(type);
+        save(player, playerProfile);
+    }
+
     private AbilityType selectedAbility(ServerPlayer player, SkillType skillType, int level) {
-        AbilityType saved = profile(player).getSelectedAbility(skillType);
-        if (saved != null && saved.skillType() == skillType && level >= saved.unlockLevel()) {
-            activeAbilities.setSelectedAbility(player.getUUID(), saved);
+        if (!SkillConfig.isEnabled(skillType)) {
+            return null;
         }
-        return activeAbilities.selectedAbility(player, skillType, level);
+        PlayerSkillProfile playerProfile = profile(player);
+        AbilityType saved = playerProfile.getSelectedAbility(skillType);
+        return saved != null && saved.skillType() == skillType && playerProfile.isUnlocked(saved) ? saved : null;
     }
 
     private void activateGrowthPulse(ServerPlayer player, int level) {
@@ -765,7 +1004,12 @@ public final class SkillManager {
     public int awardSkillXp(ServerPlayer player, SkillType skillType, double xp) {
         PlayerSkillProfile profile = profile(player);
         SkillProgress progress = profile.getProgress(skillType);
+        if (!SkillConfig.isEnabled(skillType) || xp <= 0.0) {
+            return progress.level();
+        }
         boolean alreadyMaxLevel = progress.level() >= SkillProgress.MAX_LEVEL;
+        xp *= profile.xpMultiplier(skillType);
+        boolean couldPrestige = profile.canPrestige(skillType);
         int levelsGained = progress.addXp(xp);
         save(player, profile);
 
@@ -777,8 +1021,13 @@ public final class SkillManager {
 
         if (levelsGained > 0) {
             playLevelUpSound(player, levelsGained);
-            showLevelUpTitle(player, skillType, progress.level());
+            if (profile.showsLevelUpTitle()) {
+                showLevelUpTitle(player, skillType, progress.level());
+            }
             player.sendSystemMessage(Messages.of("level_up.chat", Messages.skill(skillType), progress.level()));
+            if (!couldPrestige && profile.canPrestige(skillType)) {
+                player.sendSystemMessage(Messages.of("prestige.available", Messages.skill(skillType)));
+            }
         }
 
         return progress.level();
@@ -801,15 +1050,109 @@ public final class SkillManager {
         return selectedAbility(player, skillType, level);
     }
 
+    /** The first equipped (and unlocked) passive of the skill, or null. */
     public PassiveType getSelectedPassive(ServerPlayer player, SkillType skillType) {
+        List<PassiveType> equipped = getSelectedPassives(player, skillType);
+        return equipped.isEmpty() ? null : equipped.get(0);
+    }
+
+    /** Every equipped (and unlocked) passive of the skill, oldest first. */
+    public List<PassiveType> getSelectedPassives(ServerPlayer player, SkillType skillType) {
+        if (!SkillConfig.isEnabled(skillType)) {
+            return List.of();
+        }
         PlayerSkillProfile playerProfile = profile(player);
-        PassiveType passive = playerProfile.getSelectedPassive(skillType);
-        int level = playerProfile.getProgress(skillType).level();
-        return passive != null && passive.skillType() == skillType && passive.isUnlocked(level) ? passive : null;
+        List<PassiveType> equipped = new ArrayList<>();
+        for (PassiveType passive : playerProfile.getSelectedPassives(skillType)) {
+            if (playerProfile.isUnlocked(passive)) {
+                equipped.add(passive);
+            }
+        }
+        return equipped;
     }
 
     public boolean isPassiveEquipped(ServerPlayer player, PassiveType passive) {
-        return getSelectedPassive(player, passive.skillType()) == passive;
+        PlayerSkillProfile playerProfile = profile(player);
+        return SkillConfig.isEnabled(passive.skillType()) && playerProfile.isPassiveSelected(passive) && playerProfile.isUnlocked(passive);
+    }
+
+    public boolean isUnlocked(ServerPlayer player, SkillPerk perk) {
+        return profile(player).isUnlocked(perk);
+    }
+
+    /**
+     * Prestiges the skill: needs Lv.100 and fewer than 20 stars. The level and its XP go back to 0, the skill gains a
+     * star, and the player gets one lottery ticket for the skill while it still has locked passives or abilities
+     * (no more tickets than there are perks left to draw).
+     *
+     * @return the result, or null when the skill cannot be prestiged
+     */
+    public PrestigeResult prestige(ServerPlayer player, SkillType skillType) {
+        PlayerSkillProfile playerProfile = profile(player);
+        if (!SkillConfig.isEnabled(skillType) || !playerProfile.canPrestige(skillType)) {
+            return null;
+        }
+
+        int locked = playerProfile.lockedPerks(skillType).size();
+        boolean ticket = playerProfile.getTickets(skillType) < locked;
+        if (ticket) {
+            playerProfile.setTickets(skillType, playerProfile.getTickets(skillType) + 1);
+        }
+        int stars = playerProfile.getPrestige(skillType) + 1;
+        playerProfile.setPrestige(skillType, stars);
+        playerProfile.getProgress(skillType).setLevel(0);
+        save(player, playerProfile);
+
+        PrestigeResult result = new PrestigeResult(skillType, stars, ticket, playerProfile.getTickets(skillType));
+        PrestigeEffects.play(player, result);
+        return result;
+    }
+
+    /**
+     * Uses one lottery ticket of the skill: unlocks one of its still-locked passives or abilities at random.
+     *
+     * @return the perk unlocked, or null when there is no ticket or nothing left to unlock
+     */
+    public SkillPerk drawLottery(ServerPlayer player, SkillType skillType) {
+        PlayerSkillProfile playerProfile = profile(player);
+        int tickets = playerProfile.getTickets(skillType);
+        if (tickets <= 0 || !SkillConfig.isEnabled(skillType)) {
+            return null;
+        }
+        List<SkillPerk> candidates = playerProfile.lockedPerks(skillType);
+        if (candidates.isEmpty()) {
+            playerProfile.setTickets(skillType, 0);
+            save(player, playerProfile);
+            return null;
+        }
+        SkillPerk drawn = candidates.get(player.getRandom().nextInt(candidates.size()));
+        playerProfile.unlock(drawn);
+        playerProfile.setTickets(skillType, tickets - 1);
+        save(player, playerProfile);
+        return drawn;
+    }
+
+    /** Admin: sets the star count without touching levels or unlocks. */
+    public void setPrestige(ServerPlayer player, SkillType skillType, int stars) {
+        PlayerSkillProfile playerProfile = profile(player);
+        playerProfile.setPrestige(skillType, stars);
+        save(player, playerProfile);
+    }
+
+    /** Plays the reveal (title, sounds, firework, chat) for a perk won in the lottery. */
+    public void announceLotteryWin(ServerPlayer player, SkillPerk perk) {
+        PrestigeEffects.playLotteryWin(player, perk);
+    }
+
+    /** Admin: sets the number of lottery tickets for a skill. */
+    public void setTickets(ServerPlayer player, SkillType skillType, int tickets) {
+        PlayerSkillProfile playerProfile = profile(player);
+        playerProfile.setTickets(skillType, tickets);
+        save(player, playerProfile);
+    }
+
+    /** What a prestige did: the new star count, whether a lottery ticket was given, and the tickets now held. */
+    public record PrestigeResult(SkillType skillType, int stars, boolean ticketGranted, int ticketsHeld) {
     }
 
     private void sendXpProgress(ServerPlayer player, SkillType skillType, double awardedXp, SkillProgress progress) {
@@ -862,7 +1205,7 @@ public final class SkillManager {
     }
 
     private double mcmmoDoubleDropChance(int level) {
-        return Math.min(100.0, level * 0.1);
+        return SkillTables.curve(level, 50.0);
     }
 
     private boolean isPickaxe(ItemStack stack) {
@@ -937,7 +1280,7 @@ public final class SkillManager {
         if (SkillTables.herbalismSkillXp(state.getBlock()) > 0 && canAutoReplant(state)) {
             return false;
         }
-        return isTrackedSkillBlock(state);
+        return isTrackedSkillBlock(state) || PerkEffects.isForageBlock(state);
     }
 
     private boolean shouldApplyMiningBonusDrop(ServerPlayer player, BlockState state, ItemStack tool) {
@@ -1037,32 +1380,81 @@ public final class SkillManager {
 
     private void spawnBlackFlashEffects(ServerPlayer player, LivingEntity target) {
         if (target.level() instanceof ServerLevel world) {
+            double centerX = target.getX();
             double centerY = target.getY() + target.getBbHeight() * 0.55;
+            double centerZ = target.getZ();
             DustParticleOptions blackSpark = new DustParticleOptions(new Vector3f(0.02F, 0.02F, 0.025F), 1.4F);
+            DustParticleOptions redSpark = new DustParticleOptions(new Vector3f(0.85F, 0.05F, 0.08F), 1.1F);
+            var random = world.getRandom();
 
-            world.sendParticles(ParticleTypes.FLASH, target.getX(), centerY, target.getZ(), 1, 0.0, 0.0, 0.0, 0.0);
-            world.sendParticles(ParticleTypes.ELECTRIC_SPARK, target.getX(), centerY, target.getZ(), 72, 0.75, 0.65, 0.75, 0.16);
-            world.sendParticles(blackSpark, target.getX(), centerY, target.getZ(), 54, 0.65, 0.55, 0.65, 0.06);
-            world.sendParticles(ParticleTypes.SMOKE, target.getX(), centerY, target.getZ(), 28, 0.55, 0.45, 0.55, 0.035);
+            // Impact burst.
+            world.sendParticles(ParticleTypes.FLASH, centerX, centerY, centerZ, 2, 0.1, 0.1, 0.1, 0.0);
+            world.sendParticles(ParticleTypes.ELECTRIC_SPARK, centerX, centerY, centerZ, 140, 0.9, 0.8, 0.9, 0.35);
+            world.sendParticles(blackSpark, centerX, centerY, centerZ, 60, 0.7, 0.6, 0.7, 0.06);
+            world.sendParticles(redSpark, centerX, centerY, centerZ, 36, 0.7, 0.6, 0.7, 0.06);
+            world.sendParticles(ParticleTypes.SMOKE, centerX, centerY, centerZ, 24, 0.55, 0.45, 0.55, 0.035);
 
-            double startX = player.getX();
-            double startY = player.getY() + player.getEyeHeight() * 0.72;
-            double startZ = player.getZ();
-            double endX = target.getX();
-            double endZ = target.getZ();
-            for (int i = 0; i < 12; i++) {
-                double progress = (i + 1) / 13.0;
-                double jitter = (i % 2 == 0 ? 1.0 : -1.0) * 0.18;
-                double x = startX + (endX - startX) * progress + Math.cos(i * 1.7) * jitter;
-                double y = startY + (centerY - startY) * progress + Math.sin(i * 1.3) * 0.22;
-                double z = startZ + (endZ - startZ) * progress + Math.sin(i * 1.7) * jitter;
-                world.sendParticles(ParticleTypes.ELECTRIC_SPARK, x, y, z, 5, 0.04, 0.04, 0.04, 0.04);
-                world.sendParticles(blackSpark, x, y, z, 3, 0.035, 0.035, 0.035, 0.02);
+            // Jagged bolts striking down onto the target.
+            for (int bolt = 0; bolt < 3; bolt++) {
+                double topX = centerX + (random.nextDouble() - 0.5) * 3.0;
+                double topY = centerY + 5.0 + random.nextDouble() * 2.0;
+                double topZ = centerZ + (random.nextDouble() - 0.5) * 3.0;
+                drawBolt(world, topX, topY, topZ, centerX, centerY, centerZ, 14, 0.45, blackSpark, redSpark);
             }
+            // Arcs crawling outward along the ground.
+            for (int arc = 0; arc < 4; arc++) {
+                double angle = random.nextDouble() * Math.PI * 2.0;
+                double length = 1.8 + random.nextDouble() * 1.4;
+                drawBolt(world, centerX, target.getY() + 0.15, centerZ,
+                    centerX + Math.cos(angle) * length, target.getY() + 0.1, centerZ + Math.sin(angle) * length,
+                    7, 0.25, blackSpark, redSpark);
+            }
+            // Arc from the fist to the target.
+            drawBolt(world, player.getX(), player.getY() + player.getEyeHeight() * 0.72, player.getZ(),
+                centerX, centerY, centerZ, 10, 0.3, blackSpark, redSpark);
 
+            world.playSound(null, target.blockPosition(), SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.PLAYERS, 1.2F, 0.8F);
             world.playSound(null, target.blockPosition(), SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 0.9F, 0.65F);
         }
+        applyBlackFlashBuff(player);
         player.sendSystemMessage(Messages.of("black_flash"));
+    }
+
+    /** Buff after a Black Flash lands: like eating a golden apple, for five minutes. */
+    static void applyBlackFlashBuff(ServerPlayer player) {
+        int duration = 5 * 60 * 20;
+        player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, duration, 0));
+        player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, duration, 0));
+        player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, duration, 1));
+        player.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, duration, 0));
+    }
+
+    private static void drawBolt(ServerLevel world, double fromX, double fromY, double fromZ,
+                                 double toX, double toY, double toZ, int segments, double jitter,
+                                 DustParticleOptions dark, DustParticleOptions red) {
+        var random = world.getRandom();
+        double prevX = fromX;
+        double prevY = fromY;
+        double prevZ = fromZ;
+        for (int i = 1; i <= segments; i++) {
+            double progress = (double) i / segments;
+            double spread = i == segments ? 0.0 : jitter;
+            double x = fromX + (toX - fromX) * progress + (random.nextDouble() - 0.5) * 2.0 * spread;
+            double y = fromY + (toY - fromY) * progress + (random.nextDouble() - 0.5) * spread;
+            double z = fromZ + (toZ - fromZ) * progress + (random.nextDouble() - 0.5) * 2.0 * spread;
+            for (int step = 0; step < 4; step++) {
+                double t = step / 4.0;
+                double px = prevX + (x - prevX) * t;
+                double py = prevY + (y - prevY) * t;
+                double pz = prevZ + (z - prevZ) * t;
+                world.sendParticles(ParticleTypes.ELECTRIC_SPARK, px, py, pz, 2, 0.02, 0.02, 0.02, 0.01);
+                world.sendParticles(step % 2 == 0 ? dark : red, px, py, pz, 1, 0.01, 0.01, 0.01, 0.0);
+            }
+            prevX = x;
+            prevY = y;
+            prevZ = z;
+        }
+        world.sendParticles(ParticleTypes.END_ROD, toX, toY, toZ, 4, 0.1, 0.1, 0.1, 0.05);
     }
 
     private void handleArcheryHit(ServerPlayer player, LivingEntity target, float damageTaken, Entity projectile) {
@@ -1092,7 +1484,8 @@ public final class SkillManager {
         int delta = currentFishCaught - previous;
         int level = awardSkillXp(player, SkillType.FISHING, SkillTables.fishingSkillXp(delta));
 
-        if (isPassiveEquipped(player, PassiveType.TREASURE_HUNTER) && chancePercent(SkillTables.fishingTreasureHunterChance(level))) {
+        if (isPassiveEquipped(player, PassiveType.TREASURE_HUNTER)
+            && chancePercent(SkillTables.fishingTreasureHunterChance(level) * perks.treasureChanceMultiplier(player))) {
             SkillTables.FishingTreasure treasure = randomFishingTreasure(player.serverLevel());
             if (treasure != null) {
                 Block.popResource(player.serverLevel(), player.blockPosition(), new ItemStack(treasure.item(), treasure.amount()));
@@ -1303,6 +1696,18 @@ public final class SkillManager {
         return tag.getBoolean(ALCHEMY_BREWED_MARKER) ? LEGACY_ALCHEMY_BREWED_MARKER : null;
     }
 
+    private ItemStack markedStackOf(ServerPlayer player, String markerId, ItemStack fallback) {
+        if (markerId != null) {
+            for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+                ItemStack stack = player.getInventory().getItem(slot);
+                if (markerId.equals(alchemyMarkerId(stack))) {
+                    return stack;
+                }
+            }
+        }
+        return fallback;
+    }
+
     private void clearAlchemyMarkerFromPlayer(ServerPlayer player, String markerId) {
         boolean changed = removeAlchemyMarker(player.containerMenu.getCarried(), markerId);
         for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
@@ -1415,38 +1820,37 @@ public final class SkillManager {
     }
 
     private void flushPendingConfirmedBreaks(MinecraftServer server) {
-        pendingConfirmedBreaks.removeIf(pending -> {
+        if (pendingConfirmedBreaks.isEmpty()) {
+            return;
+        }
+        // Handling a break can break more blocks (Tree Feller, Wide Breaker), which adds to the set again. So take the
+        // current batch out first: anything added meanwhile waits for the next tick.
+        List<PendingConfirmedBreak> batch = new ArrayList<>(pendingConfirmedBreaks);
+        pendingConfirmedBreaks.clear();
+        for (PendingConfirmedBreak pending : batch) {
             ServerLevel level = server.getLevel(net.minecraft.resources.ResourceKey.create(
                 net.minecraft.core.registries.Registries.DIMENSION,
                 net.minecraft.resources.ResourceLocation.parse(pending.dimension())
             ));
             ServerPlayer player = server.getPlayerList().getPlayer(pending.playerId());
             if (level == null || player == null) {
-                return true;
+                continue;
             }
 
             BlockPos pos = BlockPos.of(pending.posLong());
             if (!level.getBlockState(pos).equals(pending.state())) {
                 onBlockBroken(level, player, pos, pending.state(), pending.blockEntity());
-                return true;
+            } else if (pending.remainingTicks() > 1) {
+                pendingConfirmedBreaks.add(new PendingConfirmedBreak(
+                    pending.dimension(),
+                    pending.posLong(),
+                    pending.playerId(),
+                    pending.state(),
+                    pending.blockEntity(),
+                    pending.remainingTicks() - 1
+                ));
             }
-
-            return pending.remainingTicks() <= 1;
-        });
-
-        Set<PendingConfirmedBreak> delayed = new HashSet<>();
-        for (PendingConfirmedBreak pending : pendingConfirmedBreaks) {
-            delayed.add(new PendingConfirmedBreak(
-                pending.dimension(),
-                pending.posLong(),
-                pending.playerId(),
-                pending.state(),
-                pending.blockEntity(),
-                pending.remainingTicks() - 1
-            ));
         }
-        pendingConfirmedBreaks.clear();
-        pendingConfirmedBreaks.addAll(delayed);
     }
 
     private void flushPendingRightClickHarvests(MinecraftServer server) {
@@ -1467,7 +1871,7 @@ public final class SkillManager {
                     return true;
                 }
 
-                int levelValue = awardSkillXp(player, SkillType.HERBALISM, 50.0);
+                int levelValue = awardSkillXp(player, SkillType.HERBALISM, SkillTables.herbalismSkillXp(pending.beforeState().getBlock()));
                 boolean bonus = activeAbilities.isActive(player, AbilityType.GREEN_TERRA)
                     || (isPassiveEquipped(player, PassiveType.DOUBLE_DROPS)
                         && chancePercent(SkillTables.herbalismDoubleDropsChance(levelValue)));

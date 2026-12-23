@@ -1,5 +1,48 @@
 # Changelog
 
+## 3.0.0
+
+### Added
+- **Prestige.** At Lv.100 a skill can be prestiged (`/mmoskills prestige <skill>`, or from the GUI). This resets its level and gives one **lottery ticket** that only works for that skill. Spend it on the lottery screen (from the skill menu, or `/mmoskills lottery <skill>`): a Poke Ball shakes three times and unlocks one random passive or active ability you don't own yet, never a duplicate. Each star gives +1% skill XP, and at ★3 the skill gets a second passive slot. The cap is ★20, and every star has its own badge, colour and title.
+- Prestige leaderboard: `/mmoskills stats leaderboard`.
+- New skills: **Enchanting** (enchanting tables and anvil book merges) and **Riding** (riding Pokemon).
+- Every skill now has a base passive and a base active, plus a pool of abilities that prestige unlocks. There are more than 60 new passives and 16 new actives in all. Examples: Vein Sense, Wide Breaker, Earthmover, Fossil Hunter, Shiny Charm, Shiny Sense, Pokedex Hunter, Hidden Talent, Lucky Egg, Volley, Whirlwind, Counter Stance, Field Repair, Salvage, Flux Mining, Insight, Endless Ride.
+- **Skill Book.** Right-click it to open the skill tree. Craft it from a book and an iron ingot, or take it from the Tools & Utilities creative tab.
+- **Pokedex-style screens** replace every chest menu (`/skills` opens them too). The skill tree has every skill on the left with its level and a Pokemon type colour; the selected skill's passives and actives are Poke Balls on the right: red (equipped), grey (can equip) or dark (locked, always with a barrier icon). Click a perk to equip or unequip it; with both passive slots full, click a passive and then the one to replace. Click a locked perk to open the lottery.
+- Right-click any perk for its **entry**: what it does and how strong it is at every fifth level. The **leaderboard** and the **prestige** confirmation have screens in the same style.
+- **Personal settings** (the "Settings" button at the top of the skill tree): each player can turn off the big title shown on a level-up. The chat message and sound stay.
+- Perks of the same skill no longer share an icon.
+- Black Flash now strikes with lightning, and landing one gives Absorption, Resistance, Regeneration II and Fire Resistance for 5 minutes.
+- Riding: Stamina Saver raises the mount's Stamina ride stat, Quick Recovery fully refills the mount's stamina at regular intervals, and Endless Ride keeps stamina full while active.
+- **Skills can be turned off.** Set a skill to `false` in `config/cobblemonmmoskills.json` on the server, then restart or run `/mmoskills reload` (also from the console). A disabled skill gives no XP and no effects, and disappears from the screens, commands and leaderboard totals. Players keep their levels and unlocks in case it is turned on again.
+- Admin command `/mmoskills admin settickets <player> <skill> <tickets>`.
+- Every active ability shows how to activate it (in the GUI and in `/mmoskills stats <skill>`).
+- Debug command `/mmoskills admin unlockall <player> <skill|all>` unlocks every passive and active.
+- The skill tree has an "Activate" button that activates the selected ability from the menu.
+- Sneak + right-click now activates abilities for a fishing rod (Fishing), bow or crossbow (Archery), Poke Ball (Capture), brewing stand (Alchemy), enchanting table (Enchanting) and anvil with an empty hand (Repair). Sneak + right-click with a pickaxe activates Smelting, and with an axe activates Axes (a plain right-click with an axe stays Woodcutting, so both can be used).
+- `/mmoskills typespecialist <type>` picks the type for the Type Specialist passive.
+- Optional **Cobblemon Economy Plus** integration: Prize Money and Bounty Hunter raise battle and capture rewards.
+- Optional **Cobblemon Battle Plus** integration: bonus Training XP for beating Trainer NPCs, and Facility Ace for facility wins.
+
+### Changed
+- Abilities no longer unlock by level. Existing 2.x players keep their levels and every ability they had already unlocked.
+- Passive and active values now scale on a curve that nearly caps around Lv.300 and keeps growing slowly up to Lv.1000.
+- Training XP now depends on the battle type (wild / NPC / PvP), the opponents' level and how many there are, and the level gap. Battle Plus facility battles (rental teams) give no Training XP.
+- Capture XP scales with the Pokemon's level, with bonuses for critical captures, shinies and new species.
+- Breeding hatch XP scales with the species' egg cycles.
+- Herbalism XP now differs by crop.
+- XP now matches the current mcMMO defaults where it had drifted: copper ore 1400 to 500 (deepslate 1900 to 750), calcite 400 to 200. Smelting counts smelted ores only, by ore (iron 25, copper 15, gold 35, ...), instead of 75 for every item; Cobblemon evolution stones keep 75.
+- New stripping (Woodcutting), composting (Herbalism) and brushing (Excavation) XP sources.
+
+### Fixed
+- Fixed a NeoForge server crash (`ConcurrentModificationException`) when an ability breaks extra blocks, such as Tree Feller.
+- Fixed Intensive Training not doubling Training XP: it was cleared before the victory XP was calculated.
+- Fixed ability cooldowns and active abilities carrying over when a single-player world was closed and another (or the same one) opened, which could last for hours.
+- Fixed anvil repairs giving no Repair XP or Repair passives when the result was shift-clicked out.
+- Fixed damage from the Thorns enchantment counting as an unarmed hit, which could use up or set off Black Flash.
+- Fixed selected abilities staying selected after a skill data reset.
+- Fixed stone and basalt made by lava generators giving endless Mining XP.
+
 ## 2.0.1
 
 ### Fixed

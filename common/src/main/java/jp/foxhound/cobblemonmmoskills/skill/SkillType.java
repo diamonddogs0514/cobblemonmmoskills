@@ -16,7 +16,9 @@ public enum SkillType {
     SMELTING("Smelting"),
     TRAINING("Training"),
     CAPTURE("Capture"),
-    BREEDING("Breeding");
+    BREEDING("Breeding"),
+    ENCHANTING("Enchanting"),
+    RIDING("Riding");
 
     private final String displayName;
 

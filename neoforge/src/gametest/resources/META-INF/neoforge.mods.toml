@@ -1,0 +1,15 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "GPL-3.0-only"
+
+[[mods]]
+modId = "cobblemonmmoskills_gametest"
+version = "1.0.0"
+displayName = "cobblemonmmoskills GameTests"
+
+[[dependencies.cobblemonmmoskills_gametest]]
+modId = "cobblemonmmoskills"
+type = "required"
+versionRange = "[1,)"
+ordering = "AFTER"
+side = "BOTH"

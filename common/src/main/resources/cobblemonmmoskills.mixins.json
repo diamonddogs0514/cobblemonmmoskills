@@ -4,17 +4,31 @@
   "package": "jp.foxhound.cobblemonmmoskills.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "AbstractArrowAccessor",
     "AnvilMenuMixin",
     "BlockItemPlaceMixin",
+    "BowItemMixin",
+    "BrewingStandBlockEntityAccessor",
     "BrewingStandBlockMixin",
     "BrewingStandBlockEntityMixin",
     "BrewingStandMenuQuickMoveMixin",
     "BrewingStandPotionSlotMixin",
+    "EnchantmentMenuAccessor",
+    "EnchantmentMenuMixin",
+    "FishingHookAccessor",
     "FurnaceResultSlotMixin",
+    "GrindstoneMenuAccessor",
+    "GrindstoneResultSlotMixin",
     "ItemStackFoodMixin",
+    "LavaFluidMixin",
+    "LiquidBlockMixin",
     "LivingEntityDamageMixin",
     "PistonBaseBlockMixin",
-    "PistonStructureResolverMixin"
+    "PistonStructureResolverMixin",
+    "PlayerEnchantmentSeedAccessor",
+    "ProjectileWeaponItemMixin",
+    "ResultSlotMixin",
+    "ThrownPotionMixin"
   ],
   "injectors": {
     "defaultRequire": 1

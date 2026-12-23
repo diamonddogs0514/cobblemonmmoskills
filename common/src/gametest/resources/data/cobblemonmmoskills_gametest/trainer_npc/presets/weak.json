@@ -1,0 +1,12 @@
+{
+  "display_name": "Weak Trainer",
+  "texture_path": "minecraft:textures/entity/player/wide/steve.png",
+  "level": 5,
+  "forced_resource_identifier": "cobblemon:standard",
+  "level_mode": "normal",
+  "battle_format": "GEN_9_SINGLES",
+  "cooldown_in_seconds": 0,
+  "party": [
+    { "species": "cobblemon:magikarp", "level": 5, "moves": ["splash"] }
+  ]
+}

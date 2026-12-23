@@ -20,6 +20,10 @@ object CobblemonHerbalismEvents {
     private var registered = false
     private val recentNativeHarvests = mutableMapOf<String, Long>()
 
+    /** Tick times from another server mean nothing on this one. */
+    @JvmStatic
+    fun clear() = recentNativeHarvests.clear()
+
     @JvmStatic
     fun register() {
         if (registered) return
@@ -33,7 +37,7 @@ object CobblemonHerbalismEvents {
         val manager = SkillManager.getInstance()
         if (!claimNativeHarvest(event.player, event.world, event.pos)) return
 
-        val level = manager.awardSkillXp(event.player, SkillType.HERBALISM, 50.0)
+        val level = manager.awardSkillXp(event.player, SkillType.HERBALISM, harvestXp(event.world, event.pos, 35.0))
         val greenTerra = manager.activeAbilities.isActive(event.player, AbilityType.GREEN_TERRA)
         val doubleDrops = greenTerra
             || (manager.isPassiveEquipped(event.player, PassiveType.DOUBLE_DROPS)
@@ -49,7 +53,7 @@ object CobblemonHerbalismEvents {
         val manager = SkillManager.getInstance()
         if (!claimNativeHarvest(event.player, event.world, event.pos)) return
 
-        val level = manager.awardSkillXp(event.player, SkillType.HERBALISM, 50.0)
+        val level = manager.awardSkillXp(event.player, SkillType.HERBALISM, harvestXp(event.world, event.pos, 30.0))
         val greenTerra = manager.activeAbilities.isActive(event.player, AbilityType.GREEN_TERRA)
         val doubleDrops = greenTerra
             || (manager.isPassiveEquipped(event.player, PassiveType.DOUBLE_DROPS)
@@ -58,6 +62,11 @@ object CobblemonHerbalismEvents {
         if (doubleDrops) {
             Block.popResource(event.world, event.pos, ItemStack(event.apricorn.item()))
         }
+    }
+
+    private fun harvestXp(world: Level, pos: BlockPos, fallback: Double): Double {
+        val xp = SkillTables.herbalismSkillXp(world.getBlockState(pos).block)
+        return if (xp > 0.0) xp else fallback
     }
 
     private fun roll(randomValue: Double, chancePercent: Double): Boolean =

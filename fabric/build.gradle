@@ -27,12 +27,13 @@ configurations {
     }
 }
 
+// The partner mods need a newer loader and API than this mod does. Everything else runs on the oldest supported ones.
+def integration = gradle.startParameter.taskNames.any { it.toLowerCase().contains("integrationtest") }
+
 dependencies {
-    modImplementation "net.fabricmc:fabric-loader:${rootProject.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${rootProject.fabric_version}"
+    modImplementation "net.fabricmc:fabric-loader:${integration ? rootProject.integration_loader_version : rootProject.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${integration ? rootProject.integration_fabric_version : rootProject.fabric_version}"
     modImplementation "net.fabricmc:fabric-language-kotlin:${rootProject.fabric_language_kotlin_version}"
-    modImplementation "dev.architectury:architectury-fabric:${rootProject.architectury_api_version}"
-    modImplementation include("eu.pb4:sgui:1.6.1+1.21.1")
     modCompileOnly("com.cobblemon:mod:${rootProject.cobblemon_version}") { transitive = false }
     modImplementation "com.cobblemon:fabric:${rootProject.cobblemon_runtime_version}"
 
@@ -65,3 +66,85 @@ jar {
         rename { "${it}_${rootProject.archives_base_name}" }
     }
 }
+
+// ---- GameTests: in-world tests on a headless server (./gradlew :fabric:runGametest). Not part of the release jar. ----
+sourceSets {
+    gametest {
+        // The tests themselves are shared with NeoForge.
+        java.srcDir project(':common').file('src/gametest/java')
+        resources.srcDir project(':common').file('src/gametest/resources')
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+}
+
+loom {
+    runs {
+        gametest {
+            server()
+            name "Game Test"
+            source sourceSets.gametest
+            vmArg "-Dfabric-api.gametest"
+            vmArg "-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.get().asFile}/gametest/junit.xml"
+            // Fails a mixin whose injection point matched nothing, instead of silently skipping it (require = 0).
+            vmArg "-Dmixin.debug.countInjections=true"
+            vmArg "-Dcobblemonmmoskills.gametest.filter=${project.findProperty('gametestFilter') ?: ''}"
+            runDir "build/gametest"
+        }
+    }
+}
+
+// Cobblemon's Showdown engine needs ICU. Loom keeps it (a Minecraft client library) off a server run's classpath,
+// so the gametest run puts it on the boot classpath instead.
+configurations {
+    gametestIcu
+}
+
+dependencies {
+    gametestIcu "com.ibm.icu:icu4j:73.2"
+}
+
+loom.runs.gametest.vmArg "-Xbootclasspath/a:${configurations.gametestIcu.singleFile}"
+
+// A server that fails to start can hang instead of exiting.
+tasks.matching { it.name == 'runGametest' }.configureEach {
+    timeout = java.time.Duration.ofMinutes(4)
+    // So a failed run cannot be mistaken for the previous one.
+    def report = layout.buildDirectory.file("gametest/junit.xml").get().asFile
+    doFirst { report.delete() }
+}
+
+// ---- Client check: a real client that opens the skill tree, clicks through it and saves screenshots (./gradlew :fabric:runClientcheck). ----
+loom {
+    runs {
+        clientcheck {
+            client()
+            name "Client Check"
+            source sourceSets.gametest
+            vmArg "-Dcobblemonmmoskills.clientcheck=true"
+            runDir "build/clientcheck"
+        }
+    }
+}
+
+tasks.matching { it.name == 'runClientcheck' }.configureEach {
+    timeout = java.time.Duration.ofMinutes(4)
+    // The graphics driver can crash on exit, so result.txt decides, not the exit code.
+    ignoreExitValue = true
+    doLast {
+        def result = new File(layout.buildDirectory.dir("clientcheck").get().asFile, "result.txt")
+        def text = result.exists() ? result.text : "no result: the client did not get that far"
+        if (text != "OK") {
+            throw new GradleException("Client check: " + text)
+        }
+    }
+    def dir = layout.buildDirectory.dir("clientcheck").get().asFile
+    doFirst {
+        ['saves', 'screenshots', 'result.txt'].each { new File(dir, it).with { file -> file.directory ? file.deleteDir() : file.delete() } }
+        dir.mkdirs()
+        new File(dir, 'options.txt').text = ['version:3955', 'lang:ja_jp', 'guiScale:2', 'onboardAccessibility:false', 'tutorialStep:none',
+            'pauseOnLostFocus:false', 'soundCategory_master:0.0', 'narrator:0'].join('\n') + '\n'
+    }
+}
+
+apply from: rootProject.file("gradle/integration-tests.gradle")

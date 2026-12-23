@@ -1,8 +1,7 @@
 package jp.foxhound.cobblemonmmoskills;
 
 import jp.foxhound.cobblemonmmoskills.command.SkillCommand;
-import jp.foxhound.cobblemonmmoskills.gui.SkillGuiBridge;
-import jp.foxhound.cobblemonmmoskills.gui.SkillGuiFactory;
+import jp.foxhound.cobblemonmmoskills.config.SkillConfig;
 import jp.foxhound.cobblemonmmoskills.skill.SkillManager;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -18,8 +17,9 @@ import net.fabricmc.fabric.api.event.player.UseItemCallback;
 public final class CobblemonmmoskillsFabric implements ModInitializer {
     @Override
     public void onInitialize() {
-        SkillGuiBridge.register(SkillGuiFactory::openMain, SkillGuiFactory::openLeaderboard);
+        FabricRegistration.init();
 
+        SkillConfig.init(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
         SkillManager skillManager = SkillManager.getInstance();
 
         PlayerBlockBreakEvents.AFTER.register(skillManager::onBlockBroken);

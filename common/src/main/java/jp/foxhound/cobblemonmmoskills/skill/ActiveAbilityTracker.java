@@ -6,6 +6,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
+import jp.foxhound.cobblemonmmoskills.config.SkillConfig;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -14,15 +15,10 @@ public final class ActiveAbilityTracker {
 
     private final Map<UUID, EnumMap<AbilityType, AbilityState>> statesByPlayer = new HashMap<>();
     private final Map<UUID, EnumMap<SkillType, Long>> cooldownsByPlayer = new HashMap<>();
-    private final Map<UUID, EnumMap<SkillType, AbilityType>> selectedByPlayer = new HashMap<>();
     private final Map<UUID, AbilityType> battleAbilityByPlayer = new HashMap<>();
 
+    /** Starts the ability. Whether the player has unlocked it is checked by {@link SkillManager}. */
     public boolean activate(ServerPlayer player, AbilityType ability, int skillLevel) {
-        if (skillLevel < ability.unlockLevel()) {
-            player.sendSystemMessage(Messages.of("unlocks_at", ability.displayName(), ability.unlockLevel()));
-            return false;
-        }
-
         long tick = currentTick(player.getServer());
         AbilityState state = stateFor(player.getUUID(), ability);
         if (state.lastActivationTick == tick) {
@@ -68,9 +64,11 @@ public final class ActiveAbilityTracker {
         return true;
     }
 
-    public boolean activateSelected(ServerPlayer player, SkillType skillType, int skillLevel) {
-        AbilityType selected = selectedAbility(player, skillType, skillLevel);
-        return selected != null && activate(player, selected, skillLevel);
+    /** Forgets every active ability and cooldown. */
+    void clear() {
+        statesByPlayer.clear();
+        cooldownsByPlayer.clear();
+        battleAbilityByPlayer.clear();
     }
 
     public boolean forceActivate(ServerPlayer player, AbilityType ability, int skillLevel) {
@@ -85,36 +83,8 @@ public final class ActiveAbilityTracker {
         return true;
     }
 
-    public boolean selectAbility(ServerPlayer player, AbilityType ability, int skillLevel) {
-        if (skillLevel < ability.unlockLevel()) {
-            player.sendSystemMessage(Messages.of("unlocks_at", ability.displayName(), ability.unlockLevel()));
-            return false;
-        }
-
-        selectedFor(player.getUUID()).put(ability.skillType(), ability);
-        player.sendSystemMessage(Messages.of("ability.selected", ability.displayName()));
-        return true;
-    }
-
-    public void setSelectedAbility(UUID playerId, AbilityType ability) {
-        selectedFor(playerId).put(ability.skillType(), ability);
-    }
-
-    public void clearSelectedAbility(UUID playerId, SkillType skillType) {
-        selectedFor(playerId).remove(skillType);
-    }
-
-    public AbilityType selectedAbility(ServerPlayer player, SkillType skillType, int skillLevel) {
-        AbilityType selected = selectedFor(player.getUUID()).get(skillType);
-        if (selected != null && selected.skillType() == skillType && skillLevel >= selected.unlockLevel()) {
-            return selected;
-        }
-
-        return null;
-    }
-
     public boolean isActive(ServerPlayer player, AbilityType ability) {
-        if (ability.activationMode() != AbilityActivationMode.TIMED) {
+        if (!SkillConfig.isEnabled(ability.skillType()) || ability.activationMode() != AbilityActivationMode.TIMED) {
             return false;
         }
         return stateFor(player.getUUID(), ability).activeUntilTick > currentTick(player.getServer());
@@ -129,7 +99,8 @@ public final class ActiveAbilityTracker {
     }
 
     public boolean isPrepared(ServerPlayer player, AbilityType ability) {
-        return ability.activationMode() == AbilityActivationMode.NEXT_BATTLE
+        return SkillConfig.isEnabled(ability.skillType())
+            && ability.activationMode() == AbilityActivationMode.NEXT_BATTLE
             && stateFor(player.getUUID(), ability).activeUntilTick > currentTick(player.getServer());
     }
 
@@ -137,7 +108,7 @@ public final class ActiveAbilityTracker {
         long tick = currentTick(player.getServer());
         AbilityType prepared = null;
         for (AbilityType ability : AbilityType.values()) {
-            if (ability.skillType() != SkillType.TRAINING || ability.activationMode() != AbilityActivationMode.NEXT_BATTLE) {
+            if (!SkillConfig.isEnabled(ability.skillType()) || ability.skillType() != SkillType.TRAINING || ability.activationMode() != AbilityActivationMode.NEXT_BATTLE) {
                 continue;
             }
             AbilityState state = stateFor(player.getUUID(), ability);
@@ -159,7 +130,7 @@ public final class ActiveAbilityTracker {
     }
 
     public boolean isBattleAbilityActive(ServerPlayer player, AbilityType ability) {
-        return battleAbilityByPlayer.get(player.getUUID()) == ability;
+        return SkillConfig.isEnabled(ability.skillType()) && battleAbilityByPlayer.get(player.getUUID()) == ability;
     }
 
     public void endBattle(UUID playerId) {
@@ -219,10 +190,6 @@ public final class ActiveAbilityTracker {
 
     private EnumMap<SkillType, Long> cooldownFor(UUID playerId) {
         return cooldownsByPlayer.computeIfAbsent(playerId, ignored -> new EnumMap<>(SkillType.class));
-    }
-
-    private EnumMap<SkillType, AbilityType> selectedFor(UUID playerId) {
-        return selectedByPlayer.computeIfAbsent(playerId, ignored -> new EnumMap<>(SkillType.class));
     }
 
     private AbilityState stateFor(UUID playerId, AbilityType ability) {
