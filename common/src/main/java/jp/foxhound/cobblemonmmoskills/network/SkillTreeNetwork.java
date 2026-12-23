@@ -245,6 +245,12 @@ public final class SkillTreeNetwork {
         }
     }
 
+    /** Forgets what players were doing, for a new server. */
+    public static void clear() {
+        LAST_SKILL.clear();
+        UNSEEN_DRAWS.clear();
+    }
+
     /** Opens the tree at the skill the player looked at last; false when the client cannot show it. */
     public static boolean open(ServerPlayer player) {
         return open(player, LAST_SKILL.getOrDefault(player.getUUID(), SkillType.values()[0]));

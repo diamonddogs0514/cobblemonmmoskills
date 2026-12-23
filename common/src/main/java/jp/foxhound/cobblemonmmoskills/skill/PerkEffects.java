@@ -52,10 +52,13 @@ import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ArmorMaterials;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.Tiers;
 import net.minecraft.world.item.TieredItem;
+import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -113,6 +116,21 @@ public final class PerkEffects {
 
     PerkEffects(SkillManager manager) {
         this.manager = manager;
+    }
+
+    /** Forgets everything remembered about players and the world. */
+    void clear() {
+        lumberjackRhythm.clear();
+        comboStacks.clear();
+        retrievableArrows.clear();
+        retrievableArrowTicks.clear();
+        catalystStands.clear();
+        pendingFlux.clear();
+        lureProgress.clear();
+        rides.clear();
+        lastAviateStat.clear();
+        pendingElytraBlocks.clear();
+        pendingChecks.clear();
     }
 
     private int level(ServerPlayer player, SkillType skill) {
@@ -243,7 +261,7 @@ public final class PerkEffects {
             || id.equals("cobblemon:vivichoke"));
     }
 
-    private static boolean isForageBlock(BlockState state) {
+    static boolean isForageBlock(BlockState state) {
         Block block = state.getBlock();
         return block == Blocks.SHORT_GRASS || block == Blocks.TALL_GRASS || block == Blocks.FERN
             || block == Blocks.LARGE_FERN || state.is(BlockTags.FLOWERS);
@@ -388,7 +406,7 @@ public final class PerkEffects {
                 case STRIP -> now.getBlock() != check.before().getBlock() && blockId(now.getBlock()).contains("stripped_");
                 case COMPOST -> now.getBlock() == Blocks.COMPOSTER && check.before().hasProperty(ComposterBlock.LEVEL)
                     && now.getValue(ComposterBlock.LEVEL) > check.before().getValue(ComposterBlock.LEVEL);
-                case BRUSH -> now.getBlock() != check.before().getBlock();
+                case BRUSH -> now.is(check.before().is(Blocks.SUSPICIOUS_SAND) ? Blocks.SAND : Blocks.GRAVEL);
             };
             if (done) {
                 switch (check.kind()) {
@@ -523,7 +541,8 @@ public final class PerkEffects {
         }
 
         if (source.getDirectEntity() instanceof AbstractArrow arrow) {
-            if (!blocked && arrow.pickup == AbstractArrow.Pickup.ALLOWED && has(player, PassiveType.ARROW_RETRIEVAL)
+            // A piercing arrow flies on and can still be picked up.
+            if (!blocked && arrow.pickup == AbstractArrow.Pickup.ALLOWED && arrow.getPierceLevel() == 0 && has(player, PassiveType.ARROW_RETRIEVAL)
                 && chance(player, SkillTables.arrowRetrievalChance(level(player, SkillType.ARCHERY)))) {
                 retrievableArrows.computeIfAbsent(target.getUUID(), ignored -> new ArrayList<>())
                     .add(arrow.getPickupItemStackOrigin().copyWithCount(1));
@@ -536,12 +555,17 @@ public final class PerkEffects {
         }
 
         ItemStack held = player.getMainHandItem();
-        if (blocked && held.is(ItemTags.AXES) && target instanceof Player defender && defender.isBlocking()
+        if (blocked && held.is(ItemTags.AXES) && target instanceof Player defender
             && has(player, PassiveType.SHIELD_BREAKER)) {
-            ItemStack shield = defender.getUseItem();
-            shield.hurtAndBreak(SkillTables.shieldBreakerDurability(level(player, SkillType.AXES)), defender,
-                defender.getUsedItemHand() == net.minecraft.world.InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
-            defender.getCooldowns().addCooldown(shield.getItem(), 100);
+            // The axe has already knocked the shield down, so the defender is no longer using it.
+            EquipmentSlot slot = defender.getMainHandItem().getUseAnimation() == UseAnim.BLOCK ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
+            ItemStack shield = defender.getItemBySlot(slot);
+            if (shield.getUseAnimation() != UseAnim.BLOCK) {
+                return;
+            }
+            Item shieldItem = shield.getItem();
+            shield.hurtAndBreak(SkillTables.shieldBreakerDurability(level(player, SkillType.AXES)), defender, slot);
+            defender.getCooldowns().addCooldown(shieldItem, 100);
             defender.stopUsingItem();
             return;
         }
@@ -679,7 +703,11 @@ public final class PerkEffects {
         }
     }
 
-    /** Salvage: breaks down held gear at an anvil for part of its material. */
+    /**
+     * Salvage: breaks down held gear at an anvil for part of its material. Gear that would return nothing is kept.
+     *
+     * @return true when the click was about salvaging, whether or not the gear was broken down
+     */
     public boolean trySalvage(ServerPlayer player) {
         ItemStack held = player.getMainHandItem();
         if (!has(player, PassiveType.SALVAGE) || !held.isDamageableItem()) {
@@ -693,10 +721,12 @@ public final class PerkEffects {
         double condition = 1.0 - (double) held.getDamageValue() / Math.max(1, held.getMaxDamage());
         double fraction = SkillTables.salvageReturnFraction(level(player, SkillType.REPAIR));
         int count = (int) Math.floor(fullCount * condition * fraction);
-        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-        if (count > 0) {
-            giveOrDrop(player, material.copyWithCount(count));
+        if (count <= 0) {
+            player.sendSystemMessage(Messages.of("repair.salvage_nothing", held.getHoverName()));
+            return true;
         }
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        giveOrDrop(player, material.copyWithCount(count));
         player.serverLevel().playSound(null, player.blockPosition(), SoundEvents.GRINDSTONE_USE, SoundSource.PLAYERS, 1.0F, 1.0F);
         player.sendSystemMessage(Messages.of("repair.salvage", count, material.getHoverName()));
         manager.awardSkillXp(player, SkillType.REPAIR, 50.0 + count * 25.0);
@@ -704,6 +734,11 @@ public final class PerkEffects {
     }
 
     private static ItemStack repairMaterial(ItemStack stack) {
+        // Netherite gear is diamond gear plus a single ingot, so it breaks down into diamonds.
+        if (stack.getItem() instanceof TieredItem tiered && tiered.getTier() == Tiers.NETHERITE
+            || stack.getItem() instanceof ArmorItem armor && armor.getMaterial().is(ArmorMaterials.NETHERITE)) {
+            return new ItemStack(Items.DIAMOND);
+        }
         Ingredient ingredient = Ingredient.EMPTY;
         if (stack.getItem() instanceof TieredItem tiered) {
             ingredient = tiered.getTier().getRepairIngredient();
@@ -1051,12 +1086,13 @@ public final class PerkEffects {
 
     private void tickRiding(ServerPlayer player) {
         if (!(player.getVehicle() instanceof PokemonEntity mount) || mount.getControllingPassenger() != player) {
-            rides.remove(player.getUUID());
+            stopRiding(rides.remove(player.getUUID()));
             return;
         }
         RideState ride = rides.get(player.getUUID());
-        if (ride == null || !ride.mountId.equals(mount.getUUID())) {
-            ride = new RideState(mount.getUUID(), player.position());
+        if (ride == null || ride.mount != mount) {
+            stopRiding(ride);
+            ride = new RideState(mount, player.position());
             rides.put(player.getUUID(), ride);
         }
 
@@ -1093,8 +1129,9 @@ public final class PerkEffects {
             }
             refill = tick < ride.refillUntilTick;
         }
-        boolean infinite = endless || refill;
         float current = data.get(PokemonEntity.getRIDE_STAMINA());
+        // Stamina that is already infinite (server config, another mod) is not ours to end.
+        boolean infinite = (endless || refill) && (ride.forcedInfinite || current != -1.0F);
         if (infinite) {
             if (!ride.forcedInfinite) {
                 ride.forcedInfinite = true;
@@ -1105,7 +1142,7 @@ public final class PerkEffects {
             }
         } else if (ride.forcedInfinite) {
             ride.forcedInfinite = false;
-            data.set(PokemonEntity.getRIDE_STAMINA(), ride.storedStamina < 0.0F ? 1.0F : ride.storedStamina);
+            data.set(PokemonEntity.getRIDE_STAMINA(), ride.storedStamina);
         }
 
         Map<RidingStat, Float> base = mount.getPokemon().getRideBoosts();
@@ -1116,6 +1153,13 @@ public final class PerkEffects {
             if (!boosted.equals(data.get(PokemonEntity.getRIDE_BOOSTS()))) {
                 data.set(PokemonEntity.getRIDE_BOOSTS(), boosted);
             }
+        }
+    }
+
+    /** Ends the infinite stamina a perk was holding, so it is not taken for the mount's own on the next ride. */
+    private static void stopRiding(RideState ride) {
+        if (ride != null && ride.forcedInfinite && !ride.mount.isRemoved()) {
+            ride.mount.getEntityData().set(PokemonEntity.getRIDE_STAMINA(), ride.storedStamina);
         }
     }
 
@@ -1167,7 +1211,7 @@ public final class PerkEffects {
     }
 
     private static final class RideState {
-        private final UUID mountId;
+        private final PokemonEntity mount;
         private Vec3 lastPosition;
         private double pendingBlocks;
         private double bondBlocks;
@@ -1176,8 +1220,8 @@ public final class PerkEffects {
         private long nextRefillTick = -1L;
         private long refillUntilTick;
 
-        RideState(UUID mountId, Vec3 start) {
-            this.mountId = mountId;
+        RideState(PokemonEntity mount, Vec3 start) {
+            this.mount = mount;
             this.lastPosition = start;
         }
     }

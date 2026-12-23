@@ -14,6 +14,7 @@ import jp.foxhound.cobblemonmmoskills.clientui.PokedexScreen;
 import jp.foxhound.cobblemonmmoskills.clientui.SkillTreeScreen;
 import jp.foxhound.cobblemonmmoskills.item.SkillBookItem;
 import jp.foxhound.cobblemonmmoskills.network.SkillTreeNetwork;
+import jp.foxhound.cobblemonmmoskills.skill.AbilityType;
 import jp.foxhound.cobblemonmmoskills.skill.PassiveType;
 import jp.foxhound.cobblemonmmoskills.skill.PerkCatalog;
 import jp.foxhound.cobblemonmmoskills.skill.PlayerSkillProfile;
@@ -55,6 +56,7 @@ public final class ClientCheck {
     private Step current;
     private int waited;
     private boolean finished;
+    private volatile long cooldown;
 
     private ClientCheck() {
         plan();
@@ -117,7 +119,7 @@ public final class ClientCheck {
 
     private void plan() {
         step("title screen", () -> { }, () -> minecraft.screen instanceof TitleScreen && minecraft.getOverlay() == null);
-        step("join a new world", this::createWorld, () -> minecraft.player != null && minecraft.level != null
+        step("join a new world", () -> createWorld("clientcheck"), () -> minecraft.player != null && minecraft.level != null
             && minecraft.screen == null && minecraft.player.tickCount > 60);
         step("get a skill book", () -> onServer(ClientCheck::prepare), () -> minecraft.player.getMainHandItem().is(BuiltInRegistries.ITEM.get(SkillBookItem.ID)));
 
@@ -192,6 +194,17 @@ public final class ClientCheck {
         step("activate closes the screen", () -> button(0), () -> minecraft.screen == null);
         step("the book opens it again at the same skill", this::useBook, () -> tree() != null && data().selected().equals("MINING"));
         step("escape closes it", () -> tree().keyPressed(256, 0, 0), () -> minecraft.screen == null);
+
+        // Single player starts a new server per world, with its tick counter back at 0: nothing timed may carry over.
+        step("the ability is cooling down", this::readCooldown, () -> cooldown > 0);
+        step("leave the world", () -> {
+            minecraft.level.disconnect();
+            minecraft.disconnect(new TitleScreen());
+        }, () -> minecraft.level == null && minecraft.getSingleplayerServer() == null && minecraft.screen instanceof TitleScreen);
+        step("join another world", () -> createWorld("clientcheck2"), () -> minecraft.player != null && minecraft.level != null
+            && minecraft.screen == null && minecraft.player.tickCount > 20);
+        step("read the cooldown again", this::readCooldown, () -> cooldown >= 0);
+        step("no cooldown came along", () -> { }, () -> cooldown == 0);
     }
 
     private void step(String name, Runnable action, BooleanSupplier done) {
@@ -230,10 +243,20 @@ public final class ClientCheck {
 
     // ---- World ----
 
-    private void createWorld() {
-        LevelSettings settings = new LevelSettings("clientcheck", GameType.SURVIVAL, false, Difficulty.PEACEFUL, true,
+    /** Asks the server for the remaining Super Breaker cooldown or active time; -1 until it answers. */
+    private void readCooldown() {
+        cooldown = -1;
+        onServer(player -> {
+            var abilities = SkillManager.getInstance().getActiveAbilities();
+            cooldown = Math.max(abilities.remainingCooldownSeconds(player, AbilityType.SUPER_BREAKER),
+                abilities.remainingActiveSeconds(player, AbilityType.SUPER_BREAKER));
+        });
+    }
+
+    private void createWorld(String name) {
+        LevelSettings settings = new LevelSettings(name, GameType.SURVIVAL, false, Difficulty.PEACEFUL, true,
             new GameRules(), WorldDataConfiguration.DEFAULT);
-        minecraft.createWorldOpenFlows().createFreshLevel("clientcheck", settings, new WorldOptions(1L, false, false),
+        minecraft.createWorldOpenFlows().createFreshLevel(name, settings, new WorldOptions(1L, false, false),
             access -> access.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(),
             minecraft.screen);
     }

@@ -39,6 +39,7 @@
   "message.cobblemonmmoskills.unarmed.disarm": "武器を叩き落とした！",
   "message.cobblemonmmoskills.repair.field_repair": "Field Repair：%s個の装備を耐久値%s%%分修理。",
   "message.cobblemonmmoskills.repair.super_repair": "Super Repair！",
+  "message.cobblemonmmoskills.repair.salvage_nothing": "Salvage：%sからは何も回収できないため、分解しませんでした。",
   "message.cobblemonmmoskills.repair.salvage": "Salvage：%s × %sを回収。",
   "message.cobblemonmmoskills.enchanting.insight": "Insight：エンチャントテーブルの候補が変わった。",
   "message.cobblemonmmoskills.enchanting.arcane_discount": "Arcane Discount：レベルが1戻った！",

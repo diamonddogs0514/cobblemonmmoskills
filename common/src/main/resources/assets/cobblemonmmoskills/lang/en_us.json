@@ -39,6 +39,7 @@
   "message.cobblemonmmoskills.unarmed.disarm": "Disarmed!",
   "message.cobblemonmmoskills.repair.field_repair": "Field Repair restored %s item(s) by %s%% durability.",
   "message.cobblemonmmoskills.repair.super_repair": "Super Repair!",
+  "message.cobblemonmmoskills.repair.salvage_nothing": "Salvage: %s would return nothing, so it was kept.",
   "message.cobblemonmmoskills.repair.salvage": "Salvage: recovered %s x %s.",
   "message.cobblemonmmoskills.enchanting.insight": "Insight: the enchanting table offers new enchantments.",
   "message.cobblemonmmoskills.enchanting.arcane_discount": "Arcane Discount: 1 level refunded!",

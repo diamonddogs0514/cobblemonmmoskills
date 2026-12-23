@@ -27,9 +27,12 @@ configurations {
     }
 }
 
+// The partner mods need a newer loader and API than this mod does. Everything else runs on the oldest supported ones.
+def integration = gradle.startParameter.taskNames.any { it.toLowerCase().contains("integrationtest") }
+
 dependencies {
-    modImplementation "net.fabricmc:fabric-loader:${rootProject.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${rootProject.fabric_version}"
+    modImplementation "net.fabricmc:fabric-loader:${integration ? rootProject.integration_loader_version : rootProject.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${integration ? rootProject.integration_fabric_version : rootProject.fabric_version}"
     modImplementation "net.fabricmc:fabric-language-kotlin:${rootProject.fabric_language_kotlin_version}"
     modCompileOnly("com.cobblemon:mod:${rootProject.cobblemon_version}") { transitive = false }
     modImplementation "com.cobblemon:fabric:${rootProject.cobblemon_runtime_version}"
@@ -143,3 +146,5 @@ tasks.matching { it.name == 'runClientcheck' }.configureEach {
             'pauseOnLostFocus:false', 'soundCategory_master:0.0', 'narrator:0'].join('\n') + '\n'
     }
 }
+
+apply from: rootProject.file("gradle/integration-tests.gradle")

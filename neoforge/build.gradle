@@ -139,3 +139,5 @@ tasks.matching { it.name == 'runClientcheck' }.configureEach {
             'pauseOnLostFocus:false', 'soundCategory_master:0.0', 'narrator:0'].join('\n') + '\n'
     }
 }
+
+apply from: rootProject.file("gradle/integration-tests.gradle")

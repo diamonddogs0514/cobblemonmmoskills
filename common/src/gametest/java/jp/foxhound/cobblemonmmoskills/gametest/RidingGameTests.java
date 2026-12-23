@@ -192,6 +192,21 @@ public class RidingGameTests {
         });
     }
 
+    /** A server can turn stamina off (infiniteRideStamina, or a RIDE_EVENT_APPLY_STAMINA listener); our perks must not turn it back on. */
+    @GameTest(template = EMPTY)
+    public void endlessRideKeepsStaminaThatWasAlreadyInfinite(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        ride(helper, player, ride -> {
+            ride.mount.getEntityData().set(PokemonEntity.getRIDE_STAMINA(), -1.0F);
+            ride.after(3, () -> activate(helper, player, AbilityType.ENDLESS_RIDE));
+            ride.after(6, () -> manager().getActiveAbilities().consumeActive(player, AbilityType.ENDLESS_RIDE));
+            ride.after(10, () -> {
+                helper.assertTrue(ride.stamina == -1.0F, "infinite stamina was lost: " + ride.stamina);
+                helper.succeed();
+            });
+        });
+    }
+
     @GameTest(template = EMPTY)
     public void ridingGivesXpForDistance(GameTestHelper helper) {
         ServerPlayer player = player(helper);

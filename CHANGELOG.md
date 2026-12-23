@@ -34,6 +34,10 @@
 ### Fixed
 - Fixed a NeoForge server crash (`ConcurrentModificationException`) when an ability breaks extra blocks, such as Tree Feller.
 - Fixed Intensive Training not doubling Training XP: it was cleared before the victory XP was calculated.
+- Fixed ability cooldowns and active abilities carrying over when a single-player world was closed and another (or the same one) opened, which could last for hours.
+- Fixed anvil repairs giving no Repair XP or Repair passives when the result was shift-clicked out.
+- Fixed damage from the Thorns enchantment counting as an unarmed hit, which could use up or set off Black Flash.
+- Fixed selected abilities staying selected after a skill data reset.
 
 ## 2.0.1
 

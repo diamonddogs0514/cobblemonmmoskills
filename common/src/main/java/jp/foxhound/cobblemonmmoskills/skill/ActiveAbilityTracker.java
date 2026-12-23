@@ -14,7 +14,6 @@ public final class ActiveAbilityTracker {
 
     private final Map<UUID, EnumMap<AbilityType, AbilityState>> statesByPlayer = new HashMap<>();
     private final Map<UUID, EnumMap<SkillType, Long>> cooldownsByPlayer = new HashMap<>();
-    private final Map<UUID, EnumMap<SkillType, AbilityType>> selectedByPlayer = new HashMap<>();
     private final Map<UUID, AbilityType> battleAbilityByPlayer = new HashMap<>();
 
     /** Starts the ability. Whether the player has unlocked it is checked by {@link SkillManager}. */
@@ -64,9 +63,11 @@ public final class ActiveAbilityTracker {
         return true;
     }
 
-    public boolean activateSelected(ServerPlayer player, SkillType skillType, int skillLevel) {
-        AbilityType selected = selectedAbility(player, skillType, skillLevel);
-        return selected != null && activate(player, selected, skillLevel);
+    /** Forgets every active ability and cooldown. */
+    void clear() {
+        statesByPlayer.clear();
+        cooldownsByPlayer.clear();
+        battleAbilityByPlayer.clear();
     }
 
     public boolean forceActivate(ServerPlayer player, AbilityType ability, int skillLevel) {
@@ -79,29 +80,6 @@ public final class ActiveAbilityTracker {
         state.activeUntilTick = tick + ability.durationSeconds(skillLevel) * 20L;
         state.lastActivationTick = tick;
         return true;
-    }
-
-    public boolean selectAbility(ServerPlayer player, AbilityType ability) {
-        selectedFor(player.getUUID()).put(ability.skillType(), ability);
-        player.sendSystemMessage(Messages.of("ability.selected", ability.displayName()));
-        return true;
-    }
-
-    public void setSelectedAbility(UUID playerId, AbilityType ability) {
-        selectedFor(playerId).put(ability.skillType(), ability);
-    }
-
-    public void clearSelectedAbility(UUID playerId, SkillType skillType) {
-        selectedFor(playerId).remove(skillType);
-    }
-
-    public AbilityType selectedAbility(ServerPlayer player, SkillType skillType, int skillLevel) {
-        AbilityType selected = selectedFor(player.getUUID()).get(skillType);
-        if (selected != null && selected.skillType() == skillType) {
-            return selected;
-        }
-
-        return null;
     }
 
     public boolean isActive(ServerPlayer player, AbilityType ability) {
@@ -210,10 +188,6 @@ public final class ActiveAbilityTracker {
 
     private EnumMap<SkillType, Long> cooldownFor(UUID playerId) {
         return cooldownsByPlayer.computeIfAbsent(playerId, ignored -> new EnumMap<>(SkillType.class));
-    }
-
-    private EnumMap<SkillType, AbilityType> selectedFor(UUID playerId) {
-        return selectedByPlayer.computeIfAbsent(playerId, ignored -> new EnumMap<>(SkillType.class));
     }
 
     private AbilityState stateFor(UUID playerId, AbilityType ability) {

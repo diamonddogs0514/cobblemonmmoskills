@@ -1,0 +1,58 @@
+// ---- Integration tests: every game test again, with the real Cobblemon Economy Plus and Cobblemon Battle Plus installed
+// (./gradlew :fabric:runIntegrationtest :neoforge:runIntegrationtest). Their jars come from the project folders next to
+// this one; build them there first. They go into the run's mods folder, as on a player's server, because Battle Plus
+// brings OHLib as a jar inside its own jar, which a normal Gradle dependency would drop.
+def loader = project.name
+
+configurations {
+    integrationMods {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
+dependencies {
+    integrationMods "dev.architectury:architectury-${loader}:${rootProject.integration_architectury_version}"
+}
+
+// The newest release build (or, failing that, snapshot) in a partner project's output folder.
+def partnerJar = { String dirProperty, String modId ->
+    def dir = new File(rootProject.file(rootProject.property(dirProperty)), "build/libs_${loader}")
+    def jars = (dir.listFiles() ?: []).findAll { it.name ==~ /${modId}-${loader}-[0-9.]+-[0-9.]+(-SNAPSHOT)?\.jar/ }
+    if (!jars) {
+        throw new GradleException("No ${modId} jar for ${loader} in ${dir}. Build that project, or set ${dirProperty} in gradle.properties.")
+    }
+    return jars.max { it.lastModified() }
+}
+
+loom.runs {
+    integrationtest {
+        inherit gametest
+        if (loader == "neoforge") {
+            server()
+            forgeTemplate "gameTestServer" // not inherited
+        }
+        name "Integration Test"
+        source sourceSets.gametest
+        vmArg "-Dcobblemonmmoskills.integrationtest=true"
+        // Its own report; the last value given wins over the inherited one.
+        vmArg "-D${loader == "fabric" ? "fabric-api.gametest.report-file" : "cobblemonmmoskills.gametest.report"}=${layout.buildDirectory.get().asFile}/integrationtest/junit.xml"
+        runDir "build/integrationtest"
+    }
+}
+
+tasks.matching { it.name == 'runIntegrationtest' }.configureEach {
+    timeout = java.time.Duration.ofMinutes(4)
+    def runDirectory = layout.buildDirectory.dir("integrationtest").get().asFile
+    def libraries = configurations.integrationMods
+    doFirst {
+        new File(runDirectory, "junit.xml").delete()
+        def jars = [partnerJar('battle_plus_dir', 'cobblemonbattleplus'), partnerJar('economy_plus_dir', 'cobblemon_economy_plus')]
+        logger.lifecycle("Integration test with ${jars*.name.join(', ')}")
+        project.sync {
+            from jars
+            from libraries
+            into new File(runDirectory, 'mods')
+        }
+    }
+}

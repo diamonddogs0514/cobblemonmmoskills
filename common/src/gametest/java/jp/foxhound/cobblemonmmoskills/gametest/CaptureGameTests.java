@@ -29,7 +29,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Capture, with real Poke Balls hitting real wild Pokemon. */
 public class CaptureGameTests {
-    private static final int LEVEL = 10;
+    static final int LEVEL = 10;
 
     private static PokemonEntity wild(GameTestHelper helper) {
         PokemonEntity wild = PokemonProperties.Companion.parse("eevee level=" + LEVEL + " shiny=no").createEntity(helper.getLevel());
@@ -46,7 +46,7 @@ public class CaptureGameTests {
     }
 
     /** Drops a Master Ball onto a new wild Pokemon. */
-    private static void catchOne(GameTestHelper helper, ServerPlayer player) {
+    static void catchOne(GameTestHelper helper, ServerPlayer player) {
         PokemonEntity wild = wild(helper);
         EmptyPokeBallEntity ball = ball(helper, player, PokeBalls.INSTANCE.getMASTER_BALL());
         ball.setPos(wild.getX(), wild.getY() + 2.0, wild.getZ());

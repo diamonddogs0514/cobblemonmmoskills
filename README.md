@@ -76,6 +76,12 @@ This runs the unit tests and the in-game tests on both loaders, on real test ser
 
 This starts a real client on each loader (two windows for about a minute), opens the skill tree with the Skill Book, clicks through every skill screen and fails if a step does not work. Screenshots are saved in `fabric/build/clientcheck/screenshots` (Japanese) and `neoforge/build/clientcheck/screenshots` (English).
 
+```powershell
+.\gradlew.bat --parallel --continue :fabric:runIntegrationtest :neoforge:runIntegrationtest
+```
+
+This runs the in-game tests again with the real Cobblemon Economy Plus and Cobblemon Battle Plus (with the OHLib inside its jar) installed, plus the tests in `IntegrationGameTests`. It takes the newest jars from the two projects' `build/libs_<loader>` folders, by default next to this one (`economy_plus_dir` and `battle_plus_dir` in `gradle.properties`), so build them there first. Run it on its own: it uses the newer Fabric Loader and Fabric API those mods need. Results are in `<loader>/build/integrationtest/junit.xml`.
+
 ## License
 
 This project is licensed under GPL-3.0-only. See `LICENSE.txt` for the full license text.

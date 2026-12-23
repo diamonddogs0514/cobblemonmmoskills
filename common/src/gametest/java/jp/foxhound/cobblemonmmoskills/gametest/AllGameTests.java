@@ -17,16 +17,23 @@ import net.minecraft.world.level.block.Rotation;
  * {@code -PgametestFilter=riding} on the Gradle command line runs only the tests whose name contains "riding".
  */
 public class AllGameTests {
-    private static final List<Class<?>> CLASSES = List.of(
+    private static final List<Class<?>> CLASSES = new ArrayList<>(List.of(
         MixinGameTests.class,
         PerkGameTests.class,
+        RegressionGameTests.class,
         UiGameTests.class,
         RidingGameTests.class,
         BattleGameTests.class,
         CaptureGameTests.class,
         BreedingGameTests.class,
         SkillTreeGameTests.class
-    );
+    ));
+
+    static {
+        if (IntegrationGameTests.enabled()) {
+            CLASSES.add(IntegrationGameTests.class);
+        }
+    }
 
     @GameTestGenerator
     public Collection<TestFunction> all() {

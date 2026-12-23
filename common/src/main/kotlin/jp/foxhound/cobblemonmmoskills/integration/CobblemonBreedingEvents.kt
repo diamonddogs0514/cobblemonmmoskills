@@ -21,6 +21,10 @@ object CobblemonBreedingEvents {
     private var registered = false
     private val appliedHatchEggPost = mutableMapOf<UUID, Long>()
 
+    /** Tick times from another server mean nothing on this one. */
+    @JvmStatic
+    fun clear() = appliedHatchEggPost.clear()
+
     @JvmStatic
     fun register() {
         if (registered) {

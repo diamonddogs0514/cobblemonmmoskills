@@ -10,11 +10,14 @@ import static jp.foxhound.cobblemonmmoskills.gametest.TestSupport.totalXp;
 import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.api.battles.model.PokemonBattle;
 import com.cobblemon.mod.common.api.battles.model.actor.BattleActor;
+import com.cobblemon.mod.common.api.npc.NPCClasses;
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
+import com.cobblemon.mod.common.api.storage.party.NPCPartyStore;
 import com.cobblemon.mod.common.battles.BattleBuilder;
 import com.cobblemon.mod.common.battles.BattleFormat;
 import com.cobblemon.mod.common.battles.BattleRegistry;
 import com.cobblemon.mod.common.battles.DefaultActionResponse;
+import com.cobblemon.mod.common.entity.npc.NPCEntity;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import java.util.List;
@@ -33,12 +36,13 @@ import net.minecraft.world.phys.Vec3;
  */
 public class BattleGameTests {
     /** The test server ticks as fast as it can while Showdown answers in real time, so allow plenty of ticks. */
-    private static final int BATTLE_TICKS = 12000;
-    private static final int SPAWN_TICKS = 5;
-    private static final int STRONG_LEVEL = 60;
-    private static final int WEAK_LEVEL = 5;
+    static final int BATTLE_TICKS = 12000;
+    static final int SPAWN_TICKS = 5;
+    static final int STRONG_LEVEL = 60;
+    static final int WEAK_LEVEL = 5;
+    static final String WEAK_POKEMON = "magikarp level=" + WEAK_LEVEL + " moves=splash";
 
-    private static Pokemon giveStrong(GameTestHelper helper, ServerPlayer player) {
+    static Pokemon giveStrong(GameTestHelper helper, ServerPlayer player) {
         return give(helper, player, "garchomp level=" + STRONG_LEVEL + " moves=dragonclaw");
     }
 
@@ -48,9 +52,9 @@ public class BattleGameTests {
         return pokemon;
     }
 
-    private static void fightWild(GameTestHelper helper, ServerPlayer player) {
+    static void fightWild(GameTestHelper helper, ServerPlayer player) {
         TestSupport.floor(helper);
-        PokemonEntity wild = PokemonProperties.Companion.parse("magikarp level=" + WEAK_LEVEL + " moves=splash").createEntity(helper.getLevel());
+        PokemonEntity wild = PokemonProperties.Companion.parse(WEAK_POKEMON).createEntity(helper.getLevel());
         Vec3 pos = helper.absoluteVec(new Vec3(5.5, 1.0, 5.5));
         wild.moveTo(pos.x, pos.y, pos.z, 0.0F, 0.0F);
         wild.setPersistenceRequired();
@@ -64,11 +68,37 @@ public class BattleGameTests {
         helper.onEachTick(() -> chooseMove(player));
     }
 
-    private static void assertInBattle(GameTestHelper helper, ServerPlayer player) {
+    /** A plain Cobblemon NPC (no partner mod) with one Pokemon, standing across from the player. */
+    static NPCEntity npc(GameTestHelper helper, String properties) {
+        NPCEntity npc = new NPCEntity(helper.getLevel());
+        npc.setNpc(NPCClasses.INSTANCE.getByName("standard"));
+        npc.initialize(1);
+        NPCPartyStore party = new NPCPartyStore(npc);
+        party.add(PokemonProperties.Companion.parse(properties).create(null));
+        npc.setParty(party);
+        Vec3 pos = helper.absoluteVec(new Vec3(5.5, 1.0, 5.5));
+        npc.moveTo(pos.x, pos.y, pos.z, 180.0F, 0.0F);
+        helper.getLevel().addFreshEntity(npc);
+        return npc;
+    }
+
+    static PokemonBattle fightNpc(GameTestHelper helper, ServerPlayer player, NPCEntity npc) {
+        BattleBuilder.INSTANCE.pvn(player, npc, null, BattleFormat.Companion.getGEN_9_SINGLES(), false, false,
+            Cobblemon.INSTANCE.getStorage().getParty(player));
+        assertInBattle(helper, player);
+        helper.onEachTick(() -> chooseMove(player));
+        return BattleRegistry.getBattleByParticipatingPlayer(player);
+    }
+
+    static double npcXp() {
+        return SkillTables.trainingVictoryXp(SkillTables.BattleKind.NPC, WEAK_LEVEL, 1, STRONG_LEVEL);
+    }
+
+    static void assertInBattle(GameTestHelper helper, ServerPlayer player) {
         helper.assertTrue(BattleRegistry.getBattleByParticipatingPlayer(player) != null, "the battle did not start");
     }
 
-    private static void chooseMove(ServerPlayer player) {
+    static void chooseMove(ServerPlayer player) {
         PokemonBattle battle = BattleRegistry.getBattleByParticipatingPlayer(player);
         // While the battle is being set up the player can already look ready to choose; answering then jams the first turn.
         if (battle == null || !battle.getStarted() || battle.getTurn() < 1) {
@@ -80,7 +110,7 @@ public class BattleGameTests {
         }
     }
 
-    private static void assertXp(GameTestHelper helper, double gained, double expected) {
+    static void assertXp(GameTestHelper helper, double gained, double expected) {
         helper.assertTrue(gained > 0.0, "no Training XP yet");
         helper.assertTrue(Math.abs(gained - expected) < 0.01, "gained " + gained + " Training XP, expected " + expected);
     }
@@ -128,7 +158,7 @@ public class BattleGameTests {
         ServerPlayer winner = player(helper, 1.5, 1.0, 1.5, 0.0F, 0.0F);
         ServerPlayer loser = player(helper, 5.5, 1.0, 5.5, 180.0F, 0.0F);
         giveStrong(helper, winner);
-        give(helper, loser, "magikarp level=" + WEAK_LEVEL + " moves=splash");
+        give(helper, loser, WEAK_POKEMON);
         BattleBuilder.INSTANCE.pvp1v1(winner, loser);
         assertInBattle(helper, winner);
         helper.onEachTick(() -> {
@@ -139,6 +169,43 @@ public class BattleGameTests {
         helper.succeedWhen(() -> {
             assertXp(helper, totalXp(winner, SkillType.TRAINING), expected);
             helper.assertTrue(totalXp(loser, SkillType.TRAINING) == 0.0, "the loser got Training XP");
+        });
+    }
+
+    @GameTest(template = TestSupport.EMPTY, timeoutTicks = BATTLE_TICKS)
+    public void winningAnNpcBattleGivesNpcXp(GameTestHelper helper) {
+        TestSupport.floor(helper);
+        ServerPlayer player = player(helper);
+        giveStrong(helper, player);
+        fightNpc(helper, player, npc(helper, WEAK_POKEMON));
+        helper.assertTrue(npcXp() > SkillTables.trainingVictoryXp(SkillTables.BattleKind.WILD, WEAK_LEVEL, 1, STRONG_LEVEL),
+            "an NPC battle should be worth more than a wild one");
+        helper.succeedWhen(() -> assertXp(helper, totalXp(player, SkillType.TRAINING), npcXp()));
+    }
+
+    @GameTest(template = TestSupport.EMPTY, timeoutTicks = BATTLE_TICKS)
+    public void rivalSpiritRaisesNpcBattleXp(GameTestHelper helper) {
+        TestSupport.floor(helper);
+        ServerPlayer player = player(helper);
+        setLevel(player, SkillType.TRAINING, 300);
+        equip(helper, player, PassiveType.RIVAL_SPIRIT);
+        giveStrong(helper, player);
+        double before = totalXp(player, SkillType.TRAINING);
+        fightNpc(helper, player, npc(helper, WEAK_POKEMON));
+        double expected = npcXp() * (1.0 + SkillTables.rivalSpiritBonusPercent(300) / 100.0);
+        helper.succeedWhen(() -> assertXp(helper, totalXp(player, SkillType.TRAINING) - before, expected));
+    }
+
+    @GameTest(template = TestSupport.EMPTY, timeoutTicks = BATTLE_TICKS)
+    public void losingAnNpcBattleGivesNothing(GameTestHelper helper) {
+        TestSupport.floor(helper);
+        ServerPlayer player = player(helper);
+        give(helper, player, WEAK_POKEMON);
+        PokemonBattle battle = fightNpc(helper, player, npc(helper, "garchomp level=" + STRONG_LEVEL + " moves=dragonclaw"));
+        helper.succeedWhen(() -> {
+            helper.assertTrue(battle.getEnded(), "the battle is still going");
+            helper.assertTrue(battle.getWinners().stream().noneMatch(actor -> actor.isForPlayer(player)), "the player won");
+            helper.assertTrue(totalXp(player, SkillType.TRAINING) == 0.0, "the loser got Training XP");
         });
     }
 }

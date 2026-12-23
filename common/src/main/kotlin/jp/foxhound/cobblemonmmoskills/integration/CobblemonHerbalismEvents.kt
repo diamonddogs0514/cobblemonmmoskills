@@ -20,6 +20,10 @@ object CobblemonHerbalismEvents {
     private var registered = false
     private val recentNativeHarvests = mutableMapOf<String, Long>()
 
+    /** Tick times from another server mean nothing on this one. */
+    @JvmStatic
+    fun clear() = recentNativeHarvests.clear()
+
     @JvmStatic
     fun register() {
         if (registered) return

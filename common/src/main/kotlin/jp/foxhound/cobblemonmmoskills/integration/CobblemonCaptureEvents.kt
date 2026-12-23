@@ -29,6 +29,10 @@ object CobblemonCaptureEvents {
 
     private data class ThrowInfo(val critical: Boolean, val newSpecies: Boolean, val tick: Long)
 
+    /** Tick times from another server mean nothing on this one. */
+    @JvmStatic
+    fun clear() = throws.clear()
+
     @JvmStatic
     fun register() {
         if (registered) return

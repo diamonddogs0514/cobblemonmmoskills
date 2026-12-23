@@ -87,6 +87,8 @@ public final class SkillManager {
     private final PerkEffects perks = new PerkEffects(this);
     /** Set while Wide Breaker / Earthmover breaks the blocks around the one the player mined. */
     private boolean breakingArea;
+    /** The server the timers and per-player memory below belong to. */
+    private MinecraftServer currentServer;
 
     public static SkillManager getInstance() {
         return INSTANCE;
@@ -253,7 +255,34 @@ public final class SkillManager {
         return InteractionResultHolder.pass(player.getItemInHand(hand));
     }
 
+    /**
+     * Single player starts a new server for every world, with its tick counter back at 0 and other statistics. Anything
+     * remembered from the last one would leave abilities active or cooling down for hours, so forget it.
+     */
+    private void forgetOtherServer(MinecraftServer server) {
+        if (currentServer == server) {
+            return;
+        }
+        currentServer = server;
+        activeAbilities.clear();
+        perks.clear();
+        ignoredBreaks.clear();
+        herbalismReplants.clear();
+        pendingRightClickHarvests.clear();
+        pendingConfirmedBreaks.clear();
+        lastCombatHitByTarget.clear();
+        lastFishCaughtStat.clear();
+        lastAbilityUseTick.clear();
+        lastArcheryXpAwardTickByHit.clear();
+        lastPlayerPlacedCleanupTick = -200L;
+        jp.foxhound.cobblemonmmoskills.integration.CobblemonHerbalismEvents.clear();
+        jp.foxhound.cobblemonmmoskills.integration.CobblemonBreedingEvents.clear();
+        jp.foxhound.cobblemonmmoskills.integration.CobblemonCaptureEvents.clear();
+        jp.foxhound.cobblemonmmoskills.network.SkillTreeNetwork.clear();
+    }
+
     public void tick(MinecraftServer server) {
+        forgetOtherServer(server);
         jp.foxhound.cobblemonmmoskills.integration.BattlePlusCompat.setServer(server);
         activeAbilities.tick(server);
         perks.tick(server);
@@ -317,15 +346,17 @@ public final class SkillManager {
             return;
         }
 
+        // On shift-click this stack is only a copy; the marker finds the potion the player really got.
+        ItemStack taken = markedStackOf(player, alchemyMarkerId(stack), stack);
         if (!consumeAlchemyBrewResult(player, world, pos, slot, stack)) {
             return;
         }
 
         int level = awardSkillXp(player, SkillType.ALCHEMY, SkillTables.alchemySkillXp(stack));
-        perks.extendBrew(player, stack);
+        perks.extendBrew(player, taken);
         if (isPassiveEquipped(player, PassiveType.ALCHEMISTS_BOUNTY)
             && chancePercent(SkillTables.alchemyPotionBountyChance(level))) {
-            giveOrDrop(player, stack.copyWithCount(1));
+            giveOrDrop(player, taken.copyWithCount(1));
         }
     }
 
@@ -643,7 +674,11 @@ public final class SkillManager {
         if (entity instanceof ServerPlayer defender) {
             amount = perks.modifyDefenderDamage(defender, source, amount);
         }
-        amount = perks.modifyAttackDamage(entity, source, amount);
+        // Thorns names its wearer as the source, but it is not a hit of theirs.
+        boolean thorns = source.is(DamageTypes.THORNS);
+        if (!thorns) {
+            amount = perks.modifyAttackDamage(entity, source, amount);
+        }
         if (perks.isApplyingExtraDamage()) {
             return amount;
         }
@@ -654,7 +689,7 @@ public final class SkillManager {
             return amount * 0.2F;
         }
 
-        if (!(source.getEntity() instanceof ServerPlayer player)
+        if (thorns || !(source.getEntity() instanceof ServerPlayer player)
             || source.getDirectEntity() != player
             || !player.getMainHandItem().isEmpty()) {
             return amount;
@@ -819,18 +854,15 @@ public final class SkillManager {
             player.sendSystemMessage(Messages.of("locked", ability.displayName()));
             return false;
         }
-        if (!activeAbilities.selectAbility(player, ability)) {
-            return false;
-        }
         playerProfile.setSelectedAbility(ability);
         save(player, playerProfile);
+        player.sendSystemMessage(Messages.of("ability.selected", ability.displayName()));
         return true;
     }
 
     public void clearActiveAbility(ServerPlayer player, SkillType skillType) {
         PlayerSkillProfile playerProfile = profile(player);
         playerProfile.clearSelectedAbility(skillType);
-        activeAbilities.clearSelectedAbility(player.getUUID(), skillType);
         save(player, playerProfile);
         player.sendSystemMessage(Messages.of("ability.unequipped", Messages.skill(skillType)));
     }
@@ -887,11 +919,7 @@ public final class SkillManager {
     private AbilityType selectedAbility(ServerPlayer player, SkillType skillType, int level) {
         PlayerSkillProfile playerProfile = profile(player);
         AbilityType saved = playerProfile.getSelectedAbility(skillType);
-        if (saved != null && saved.skillType() == skillType && playerProfile.isUnlocked(saved)) {
-            activeAbilities.setSelectedAbility(player.getUUID(), saved);
-        }
-        AbilityType selected = activeAbilities.selectedAbility(player, skillType, level);
-        return selected != null && playerProfile.isUnlocked(selected) ? selected : null;
+        return saved != null && saved.skillType() == skillType && playerProfile.isUnlocked(saved) ? saved : null;
     }
 
     private void activateGrowthPulse(ServerPlayer player, int level) {
@@ -1211,7 +1239,7 @@ public final class SkillManager {
         if (SkillTables.herbalismSkillXp(state.getBlock()) > 0 && canAutoReplant(state)) {
             return false;
         }
-        return isTrackedSkillBlock(state);
+        return isTrackedSkillBlock(state) || PerkEffects.isForageBlock(state);
     }
 
     private boolean shouldApplyMiningBonusDrop(ServerPlayer player, BlockState state, ItemStack tool) {
@@ -1625,6 +1653,18 @@ public final class SkillManager {
             return markerId.isEmpty() ? null : markerId;
         }
         return tag.getBoolean(ALCHEMY_BREWED_MARKER) ? LEGACY_ALCHEMY_BREWED_MARKER : null;
+    }
+
+    private ItemStack markedStackOf(ServerPlayer player, String markerId, ItemStack fallback) {
+        if (markerId != null) {
+            for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+                ItemStack stack = player.getInventory().getItem(slot);
+                if (markerId.equals(alchemyMarkerId(stack))) {
+                    return stack;
+                }
+            }
+        }
+        return fallback;
     }
 
     private void clearAlchemyMarkerFromPlayer(ServerPlayer player, String markerId) {
